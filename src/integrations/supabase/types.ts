@@ -148,6 +148,27 @@ export type Database = {
           },
         ]
       }
+      app_access_control: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: boolean
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       appointments: {
         Row: {
           appointment_date: string
@@ -1374,6 +1395,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_app_access_status: { Args: never; Returns: Json }
       get_booked_slots: {
         Args: { p_date: string; p_partner_id?: string }
         Returns: {
@@ -1442,6 +1464,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      set_app_access_enabled: { Args: { p_enabled: boolean }; Returns: Json }
       spin_welcome_roulette: { Args: never; Returns: Json }
       strip_client_name_emojis: { Args: { _name: string }; Returns: string }
       strip_client_name_prefix: { Args: { _name: string }; Returns: string }
