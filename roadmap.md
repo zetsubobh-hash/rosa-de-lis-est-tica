@@ -1,3 +1,6 @@
+- [ ] Conferir troca de senha com a conta real de Walliston: sessão externa indisponível; não alterada a senha real.
+- [x] Adicionar troca segura de senha na própria conta de Walliston: sete testes aprovados e fluxo simulado conferido em computador/celular.
+- [x] Verificar exclusividade da Auditoria para Walliston: menu e tela restritos, políticas SELECT/DELETE conferidas no banco; nenhum acesso ampliado.
 - [x] Adicionar aviso opcional de fatura pendente nos painéis bloqueados, controlado por Walliston, sem afetar clientes; 22 testes aprovados, permissões verificadas e aviso ligado/desligado conferido no celular por simulação. Controle real com Walliston conectado segue indisponível pela sessão externa.
 - [x] Ajustar bloqueio para somente painéis de parceiros e outros admins, mantendo site e clientes online; 15 testes aprovados e site/painéis conferidos com bloqueio simulado no navegador.
 - [x] Adicionar bloqueio geral do app exclusivo de Walliston master: confirmação, reativação, consulta a cada 15 segundos, 12 testes aprovados, permissões verificadas e tela de suspensão conferida em desktop/mobile sem suspender o app real.

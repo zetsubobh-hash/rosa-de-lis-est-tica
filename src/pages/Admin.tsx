@@ -36,6 +36,7 @@ import AdminRouletteTickets from "@/components/admin/AdminRouletteTickets";
 import AdminClientView from "@/components/admin/AdminClientView";
 import AdminRouletteClients from "@/components/admin/AdminRouletteClients";
 import PasswordGate from "@/components/admin/PasswordGate";
+import MasterPasswordChange from "@/components/admin/MasterPasswordChange";
 const AdminEvolutionConversations = lazy(() => import("@/components/admin/AdminEvolutionConversations"));
 
 type Tab = "dashboard" | "agenda" | "cash" | "counter-sales" | "clients" | "services" | "pricing" | "payments" | "branding" | "users" | "partners" | "partner-view" | "client-view" | "whatsapp" | "client-plans" | "history" | "install-app" | "site-settings" | "audit-log" | "debug-monitor" | "welcome-roulette" | "roulette-prizes" | "roulette-tickets" | "roulette-clients" | "promo-broadcast" | "import-export" | "system-health" | "whatsapp-conversations";
@@ -235,6 +236,7 @@ const Admin = () => {
           ))}
         </nav>
         <div className="px-3 pb-6 space-y-1">
+          <MasterPasswordChange className="w-full justify-start text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" />
           <button
             onClick={() => navigate("/")}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-body text-sm font-medium text-primary-foreground/60 hover:text-primary-foreground hover:bg-primary-foreground/10 transition-all duration-200"
@@ -295,6 +297,7 @@ const Admin = () => {
           ))}
         </nav>
         <div className="px-3 pb-6 space-y-1">
+          <MasterPasswordChange className="w-full justify-start text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" />
           <button
             onClick={() => navigate("/")}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-body text-sm font-medium text-primary-foreground/60 hover:text-primary-foreground hover:bg-primary-foreground/10 transition-all duration-200"
