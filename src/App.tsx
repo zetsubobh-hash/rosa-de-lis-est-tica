@@ -14,6 +14,7 @@ import { useThemeColors } from "@/hooks/useThemeColors";
 import { useSEO } from "@/hooks/useSEO";
 import { useErrorMonitor } from "@/hooks/useErrorMonitor";
 import CookieConsent from "@/components/CookieConsent";
+import AppAccessGate from "@/components/AppAccessGate";
 
 const CHUNK_RELOAD_KEY = "chunk_reload_ts";
 const CHUNK_RELOAD_WINDOW_MS = 15_000;
@@ -93,6 +94,7 @@ const App = () => (
         <Sonner />
         <BrowserRouter>
           <AppInit>
+            <AppAccessGate>
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<Index />} />
@@ -113,6 +115,7 @@ const App = () => (
             <CookieConsent />
             <UnassignedPartnerAlert />
             <LisAssistant />
+            </AppAccessGate>
           </AppInit>
         </BrowserRouter>
       </TooltipProvider>

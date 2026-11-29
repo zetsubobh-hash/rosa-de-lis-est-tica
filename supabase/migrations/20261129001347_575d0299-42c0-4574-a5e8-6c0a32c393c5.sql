@@ -1,0 +1,1 @@
+DROP POLICY "Master can read app control" ON public.app_access_control;

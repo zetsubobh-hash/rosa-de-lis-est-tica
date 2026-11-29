@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AdminAppAccess from "./AdminAppAccess";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -101,6 +102,7 @@ const AdminSiteSettings = () => {
 
   return (
     <div className="space-y-6 max-w-2xl">
+      <AdminAppAccess />
       <p className="font-body text-sm text-muted-foreground">
         Essas informações aparecem no rodapé do site e em outros locais públicos.
       </p>

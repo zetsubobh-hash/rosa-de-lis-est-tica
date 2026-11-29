@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import AppAccessGate from "./AppAccessGate";
+import AdminAppAccess from "./admin/AdminAppAccess";
+
+const state = vi.hoisted(() => ({
+  data: { enabled: true, can_manage: false },
+  isError: false,
+  user: null as null | { id: string },
+  setEnabled: vi.fn().mockResolvedValue(undefined),
+  refetch: vi.fn(),
+}));
+vi.mock("@/hooks/useAppAccess", () => ({ useAppAccess: () => ({ ...state, isPending: false, authLoading: false }) }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: state.user, signOut: vi.fn() }) }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { setSession: vi.fn() } } }));
+
+const renderGate = (path = "/") => render(
+  <MemoryRouter initialEntries={[path]}>
+    <AppAccessGate><Routes>
+      <Route path="/" element={<p>Catálogo disponível</p>} />
+      <Route path="/admin" element={<p>Painel master disponível</p>} />
+      <Route path="/parceiro" element={<p>Agenda disponível</p>} />
+    </Routes></AppAccessGate>
+  </MemoryRouter>,
+);
+
+beforeEach(() => {
+  cleanup();
+  state.data = { enabled: true, can_manage: false };
+  state.user = null;
+  state.isError = false;
+  state.setEnabled.mockReset().mockResolvedValue(undefined);
+});
+
+describe("Bloqueio geral do app", () => {
+  it("mantém acesso público quando ligado", () => {
+    renderGate();
+    expect(screen.getByText("Catálogo disponível")).toBeTruthy();
+  });
+
+  it.each([null, { id: "cliente" }, { id: "parceiro" }, { id: "outro-admin" }])(
+    "bloqueia visitantes, clientes, parceiros e outros admins quando desligado: %s", user => {
+      state.data.enabled = false;
+      state.user = user;
+      renderGate("/parceiro");
+      expect(screen.queryByText("Agenda disponível")).toBeNull();
+      expect(screen.getByText("App temporariamente indisponível")).toBeTruthy();
+    },
+  );
+
+  it("preserva acesso do master ao painel para reativação", () => {
+    state.data = { enabled: false, can_manage: true };
+    renderGate();
+    expect(screen.getByText("Painel master disponível")).toBeTruthy();
+  });
+
+  it("não usa o ID informado no cliente como autorização de master", () => {
+    state.data.enabled = false;
+    state.user = { id: "4649913b-f48b-470e-b407-251803756157" };
+    renderGate("/admin");
+    expect(screen.queryByText("Painel master disponível")).toBeNull();
+  });
+
+  it("retira o acesso já aberto quando chega o bloqueio", () => {
+    const view = renderGate("/parceiro");
+    expect(screen.getByText("Agenda disponível")).toBeTruthy();
+    state.data.enabled = false;
+    view.rerender(<MemoryRouter><AppAccessGate><p>Agenda disponível</p></AppAccessGate></MemoryRouter>);
+    expect(screen.queryByText("Agenda disponível")).toBeNull();
+  });
+
+  it("não libera acesso se a verificação falhar", () => {
+    state.isError = true;
+    renderGate();
+    expect(screen.queryByText("Catálogo disponível")).toBeNull();
+  });
+
+  it("não oferece controle a outros admins", () => {
+    render(<AdminAppAccess />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("só desabilita após confirmação do master", async () => {
+    state.data.can_manage = true;
+    render(<AdminAppAccess />);
+    fireEvent.click(screen.getByRole("button", { name: "Desabilitar app para todos" }));
+    expect(state.setEnabled).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirmar" })); });
+    expect(state.setEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it("master pode reativar pelo mesmo controle", async () => {
+    state.data = { enabled: false, can_manage: true };
+    render(<AdminAppAccess />);
+    fireEvent.click(screen.getByRole("button", { name: "Reativar app para todos" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirmar" })); });
+    expect(state.setEnabled).toHaveBeenCalledWith(true);
+  });
+});
