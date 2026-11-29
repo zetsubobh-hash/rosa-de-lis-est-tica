@@ -6,6 +6,7 @@ import { highlightParts } from "@/lib/conversationSearch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import EvolutionDeletedMessages from "./EvolutionDeletedMessages";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -272,6 +273,7 @@ export default function AdminEvolutionConversations() {
     {syncStatus && <p role="status" className="text-sm text-muted-foreground">{syncStatus}</p>}
     {syncError && <p role="alert" className="text-sm text-destructive">{syncError}</p>}
     {syncWarning && <p className="text-sm text-muted-foreground">{syncWarning}</p>}
+    <EvolutionDeletedMessages key={instanceKey} instance={instanceKey} request={request} revision={refresh} onRestored={() => { setRefresh(r => r + 1); setMessageRefresh(r => r + 1); }} />
     <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto em todas as conversas" placeholder="Buscar assunto em todas as conversas" value={globalSearch} onChange={e => setGlobalSearch(e.target.value.slice(0, 100))} className="pl-9 pr-10" />{globalSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca geral" onClick={() => { setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1); }} className="absolute right-1 top-1.5 h-7 w-7"><X className="w-4 h-4" /></Button>}</div>
     {globalQuery && <section aria-label="Resultados da busca geral" className="space-y-3 border-y border-border py-3">
       <h3 className="text-sm font-semibold">{globalLoading ? "Buscando em todas as conversas…" : `${globalTotal} mensagens encontradas com “${globalQuery}”`}</h3>

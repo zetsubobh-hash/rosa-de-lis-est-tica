@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { conversationRequestSchema } from "./requestSchema.ts";
 import { listArchivedImages, searchArchivedMessages } from "./archiveSearch.ts";
-import { archivedChat, deleteArchivedMessage, listActiveChats } from "./archiveManagement.ts";
+import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage } from "./archiveManagement.ts";
 import { readStoredMedia, downloadStoredMedia } from "./storedMedia.ts";
 import { downloadAndDecryptWhatsAppMedia, extractSavedThumbnail } from "./whatsappMedia.ts";
 import { canReadConversations, messageRecord, messageRecords, readMedia, EvolutionRequestError, providerMediaFailure, conversationRecord, mergeConversation, collectionRecords, hasNextMessagePage, messageSearchPattern, profilePictureFromRecord } from "./helpers.ts";
@@ -135,6 +135,12 @@ Deno.serve(async (req) => {
     }
     if (input.action === "delete_message") {
       return json(await deleteArchivedMessage(db, archiveInstance, input.jid, input.id));
+    }
+    if (input.action === "deleted_messages") {
+      return json(await listDeletedMessages(db, archiveInstance, input.page));
+    }
+    if (input.action === "restore_message") {
+      return json(await restoreArchivedMessage(db, archiveInstance, input.jid, input.id));
     }
     if (input.action === "profile") {
       const { data: existing, error: profileError } = await db.from("evolution_active_conversations").select("*")

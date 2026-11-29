@@ -1,7 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
-import { archivedChat, deleteArchivedMessage, listActiveChats } from "../../supabase/functions/evolution-conversations/archiveManagement";
+import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage } from "../../supabase/functions/evolution-conversations/archiveManagement";
 
 describe("Histórico Evolution separado e preservado", () => {
+  it("restaura apenas a mensagem excluída escolhida sem modificar seu conteúdo ou o Evolution", async () => {
+    const query: any = { update: vi.fn(), eq: vi.fn(), not: vi.fn(), select: vi.fn().mockResolvedValue({ data: [{ message_id: "important" }] }) };
+    for (const key of ["update", "eq", "not"]) query[key].mockReturnValue(query);
+    const db = { from: vi.fn().mockReturnValue(query) };
+    expect(await restoreArchivedMessage(db, "evolution|Rosa de Lis", "5531995882521@s.whatsapp.net", "important")).toEqual({ restored: true, id: "important" });
+    expect(query.update).toHaveBeenCalledWith({ deleted_at: null });
+    expect(query.eq.mock.calls).toEqual([["instance", "evolution|Rosa de Lis"], ["jid", "5531995882521@s.whatsapp.net"], ["message_id", "important"]]);
+    expect(query.not).toHaveBeenCalledWith("deleted_at", "is", null);
+    expect(db.from).toHaveBeenCalledTimes(1);
+  });
+  it("recusa restauração sem confirmação da mensagem retornada", async () => {
+    const query: any = { update: vi.fn(), eq: vi.fn(), not: vi.fn(), select: vi.fn().mockResolvedValue({ data: [{ message_id: "other" }] }) };
+    for (const key of ["update", "eq", "not"]) query[key].mockReturnValue(query);
+    await expect(restoreArchivedMessage({ from: () => query }, "wrong-instance", "jid", "important")).rejects.toThrow("Mensagem excluída não encontrada");
+  });
+  it("lista apenas mensagens excluídas da instância selecionada antes de paginar", async () => {
+    const query: any = { select: vi.fn(), eq: vi.fn(), not: vi.fn(), order: vi.fn(), range: vi.fn().mockResolvedValue({ data: [], count: 41 }) };
+    for (const key of ["select", "eq", "not", "order"]) query[key].mockReturnValue(query);
+    expect(await listDeletedMessages({ from: () => query }, "evolution|Rosa de Lis", 2)).toEqual({ results: [], total: 41, pages: 3 });
+    expect(query.eq).toHaveBeenCalledWith("instance", "evolution|Rosa de Lis");
+    expect(query.not).toHaveBeenCalledWith("deleted_at", "is", null);
+    expect(query.range).toHaveBeenCalledWith(20, 39);
+    expect(query.eq.mock.invocationCallOrder[0]).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+  });
   it("lista somente a visão de conversas com mensagens, na instância escolhida, antes da paginação", async () => {
     const query: any = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn().mockResolvedValue({ data: [], count: 105 }) };
     for (const key of ["select", "eq", "order"]) query[key].mockReturnValue(query);

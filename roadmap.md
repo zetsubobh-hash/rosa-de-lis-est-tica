@@ -1,3 +1,5 @@
+- [x] Adicionar lista de mensagens excluídas e restauração individual exclusiva de Walliston, preservando conteúdo e instância; 32 testes passaram, funções publicadas e botão conferido com mensagem simulada em computador/celular, sem alterar mensagens reais.
+- [ ] Conferir restauração com mensagem real na conta de Walliston: autenticação externa não permite sessão de teste; restauração real não executada.
 - [x] Separar Conversas WhatsApp por instância, sem remover histórico; exclusão individual confirmada, fotos/telefones do Evolution sob demanda e somente contatos com mensagens. 37 testes passaram; desktop/mobile conferidos com dados simulados; 29.570 mensagens preservadas, nenhuma exclusão real.
 - [ ] Identificar mensagens misturadas do histórico antigo: todas as 29.570 mensagens estão registradas na mesma origem Rosa de Lis; aguarda foto da conversa afetada para identificar a divergência sem redistribuir/apagar dados arbitrariamente. Conferência com a conta real de Walliston indisponível pela autenticação externa.
 - [ ] Conferir troca de senha com a conta real de Walliston: sessão externa indisponível; não alterada a senha real.

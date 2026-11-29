@@ -1,5 +1,13 @@
 import { conversationRequestSchema } from "./requestSchema.ts";
 
+Deno.test("restoration requires explicit confirmation and a scoped instance", () => {
+  const body = { action: "restore_message", instance: "https://evolution.example.com|Rosa de Lis", jid: "5531995882521@s.whatsapp.net", id: "important" };
+  if (conversationRequestSchema.safeParse(body).success) throw new Error("Unconfirmed restoration accepted");
+  if (conversationRequestSchema.safeParse({ ...body, instance: undefined, confirm: true }).success) throw new Error("Unscoped restoration accepted");
+  if (!conversationRequestSchema.safeParse({ ...body, confirm: true }).success) throw new Error("Confirmed restoration rejected");
+  if (conversationRequestSchema.safeParse({ action: "deleted_messages", page: 1 }).success) throw new Error("Unscoped deleted list accepted");
+});
+
 Deno.test("sync request sent by the archive screen is valid", () => {
   const parsed = conversationRequestSchema.safeParse({ action: "sync", page: 1 });
   if (!parsed.success) throw new Error("Archive synchronization request rejected");
