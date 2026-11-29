@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { ArrowLeft, FileDown, ImageIcon, Loader2, MessageCircle, Mic, Play, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, FileDown, ImageIcon, Loader2, MessageCircle, Mic, Play, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { highlightParts } from "@/lib/conversationSearch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 type Message = { id: string; fromMe: boolean; timestamp: number; sender: string; kind: "text" | "image" | "audio" | "video" | "sticker" | "document"; text: string; seconds: number };
-type Chat = { jid: string; name: string; phone: string | null; unread: number; last: Message | null };
+type Chat = { jid: string; name: string; phone: string | null; avatar_url?: string | null; unread: number; last: Message | null };
+type Instance = { key: string; name: string; connected: boolean };
 const phoneLabel = (chat: Chat) => chat.phone ? `+${chat.phone}` : chat.jid.endsWith("@g.us") ? "Grupo" : "Celular não informado pelo WhatsApp";
 const dateTime = (seconds: number) => seconds ? new Date(seconds * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 
@@ -26,7 +30,49 @@ async function request<T>(body: object): Promise<T> {
   return data;
 }
 
-function MessageMedia({ message, jid }: { message: Message; jid: string }) {
+// Load only visible profiles, with at most three Evolution requests at once.
+const profileCache = new Map<string, Promise<Chat>>();
+const profileQueue: (() => void)[] = [];
+let profilesLoading = 0;
+function contactProfile(instance: string, jid: string) {
+  const key = `${instance}|${jid}`;
+  const cached = profileCache.get(key);
+  if (cached) return cached;
+  const job = new Promise<Chat>((resolve, reject) => {
+    const run = () => {
+      profilesLoading++;
+      request<{ chat: Chat }>({ action: "profile", instance, jid }).then(data => resolve(data.chat), reject).finally(() => {
+        profilesLoading--; profileQueue.shift()?.();
+      });
+    };
+    if (profilesLoading < 3) run(); else profileQueue.push(run);
+  });
+  profileCache.set(key, job);
+  return job;
+}
+
+function ContactAvatar({ chat, instance, onProfile }: { chat: Chat; instance: string; onProfile: (chat: Chat) => void }) {
+  const element = useRef<HTMLSpanElement>(null);
+  const callback = useRef(onProfile);
+  callback.current = onProfile;
+  useEffect(() => {
+    if (!instance || !element.current || typeof IntersectionObserver === "undefined" || (chat.avatar_url && chat.phone)) return;
+    let active = true;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void contactProfile(instance, chat.jid).then(profile => { if (active) callback.current(profile); }).catch(() => {});
+    });
+    observer.observe(element.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [instance, chat.jid, chat.avatar_url, chat.phone]);
+  return <Avatar ref={element} className="h-10 w-10 shrink-0">
+    <AvatarImage src={chat.avatar_url || undefined} alt={`Foto de ${chat.name}`} loading="lazy" referrerPolicy="no-referrer" />
+    <AvatarFallback className="bg-muted text-muted-foreground"><UserRound className="h-5 w-5" /></AvatarFallback>
+  </Avatar>;
+}
+
+function MessageMedia({ message, jid, instance }: { message: Message; jid: string; instance: string }) {
   const [source, setSource] = useState("");
   const [isThumbnail, setIsThumbnail] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,7 +82,7 @@ function MessageMedia({ message, jid }: { message: Message; jid: string }) {
   const load = async () => {
     setLoading(true); setError("");
     try {
-      const media = await request<{ available: boolean; mime?: string; base64?: string; isThumbnail?: boolean; error?: string }>({ action: "media", jid, id: message.id });
+      const media = await request<{ available: boolean; mime?: string; base64?: string; isThumbnail?: boolean; error?: string }>({ action: "media", jid, id: message.id, ...(instance ? { instance } : {}) });
       if (!media.available || !media.mime || !media.base64) throw new Error(media.error || "Este arquivo não está mais disponível no WhatsApp.");
       if (active.current) { setSource(`data:${media.mime};base64,${media.base64}`); setIsThumbnail(Boolean(media.isThumbnail)); }
     } catch (e) { if (active.current) setError(e instanceof Error ? e.message : "Não foi possível abrir a mídia"); }
@@ -72,6 +118,13 @@ export default function AdminEvolutionConversations() {
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [instance, setInstance] = useState("");
+  const [instanceKey, setInstanceKey] = useState("");
+  const [requestedInstance, setRequestedInstance] = useState("");
+  const boundInstance = useRef("");
+  const [instances, setInstances] = useState<Instance[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<{ message: Message; chat: Chat; instance: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [messagePage, setMessagePage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loadingChats, setLoadingChats] = useState(true);
@@ -111,7 +164,7 @@ export default function AdminEvolutionConversations() {
       try {
         while (!cancelled) {
           setSyncStatus(`Salvando histórico · página ${nextPage} · ${saved} mensagens processadas`);
-          const data = await request<{ saved: number; hasMore: boolean; nextPage: number; warning: string }>({ action: "sync", page: nextPage });
+          const data = await request<{ saved: number; hasMore: boolean; nextPage: number; warning: string }>({ action: "sync", page: nextPage, ...(instanceKey ? { instance: instanceKey } : {}) });
           if (cancelled) return;
           saved += data.saved;
           if (data.warning) setSyncWarning(data.warning);
@@ -124,7 +177,7 @@ export default function AdminEvolutionConversations() {
     };
     void sync();
     return () => { cancelled = true; };
-  }, [syncRun]);
+  }, [syncRun, instanceKey]);
   useEffect(() => {
     if (search === query) return;
     const timer = setTimeout(() => { setQuery(search); setPage(1); }, 350);
@@ -139,12 +192,12 @@ export default function AdminEvolutionConversations() {
     setGlobalResults([]); setGlobalError(""); setGlobalTotal(0); setGlobalPages(1);
     if (!globalQuery) { setGlobalLoading(false); return; }
     setGlobalLoading(true);
-    request<{ results: { chat: Chat; message: Message }[]; total: number; pages: number }>({ action: "global_search", search: globalQuery, page: globalPage })
+    request<{ results: { chat: Chat; message: Message }[]; total: number; pages: number }>({ action: "global_search", search: globalQuery, page: globalPage, ...(instanceKey ? { instance: instanceKey } : {}) })
       .then(data => { if (!cancelled) { setGlobalResults(data.results); setGlobalTotal(data.total); setGlobalPages(data.pages); } })
       .catch(e => { if (!cancelled) setGlobalError(e.message); })
       .finally(() => { if (!cancelled) setGlobalLoading(false); });
     return () => { cancelled = true; };
-  }, [globalQuery, globalPage, refresh]);
+  }, [globalQuery, globalPage, refresh, instanceKey]);
   useEffect(() => {
     const timer = setTimeout(() => setMessageQuery(messageSearch.trim().slice(0, 100)), 350);
     return () => clearTimeout(timer);
@@ -152,40 +205,69 @@ export default function AdminEvolutionConversations() {
   useEffect(() => {
     let cancelled = false;
     setLoadingChats(true); setChatError("");
-    request<{ chats: Chat[]; pages: number; total: number; instance: string }>({ action: "chats", search: query, page })
-      .then(data => { if (!cancelled) { setChats(data.chats); setPages(data.pages); setTotal(data.total); setInstance(data.instance); } })
+    const scope = requestedInstance || boundInstance.current;
+    request<{ chats: Chat[]; pages: number; total: number; instance: string; instanceKey?: string; instances?: Instance[] }>({ action: "chats", search: query, page, ...(scope ? { instance: scope } : {}) })
+      .then(data => { if (!cancelled) { boundInstance.current = data.instanceKey || ""; setChats(data.chats); setPages(data.pages); setTotal(data.total); setInstance(data.instance); setInstanceKey(data.instanceKey || ""); setInstances(data.instances || []); } })
       .catch(e => { if (!cancelled) { setChatError(e.message); setChats([]); } })
       .finally(() => { if (!cancelled) setLoadingChats(false); });
     return () => { cancelled = true; };
-  }, [query, page, refresh]);
+  }, [query, page, refresh, requestedInstance]);
   const jid = selected?.jid;
   useEffect(() => {
     const version = ++messageRequest.current;
     setMessages([]); setMessagePage(1); setHasMore(false); setMessageError(""); setMatchTotal(0);
     if (!jid) { setLoadingMessages(false); return; }
     setLoadingMessages(true);
-    request<{ messages: Message[]; hasMore: boolean; total: number }>({ action: "messages", jid, page: 1, search: messageQuery })
+    request<{ messages: Message[]; hasMore: boolean; total: number }>({ action: "messages", jid, page: 1, search: messageQuery, ...(instanceKey ? { instance: instanceKey } : {}) })
       .then(data => { if (version === messageRequest.current) { setMessages(data.messages); setHasMore(data.hasMore); setMatchTotal(data.total); } })
       .catch(e => { if (version === messageRequest.current) setMessageError(e.message); })
       .finally(() => { if (version === messageRequest.current) setLoadingMessages(false); });
     return () => { messageRequest.current++; };
-  }, [jid, messageRefresh, messageQuery]);
+  }, [jid, messageRefresh, messageQuery, instanceKey]);
   const loadMore = async () => {
     if (!jid) return;
     const version = messageRequest.current;
     setLoadingMessages(true); setMessageError("");
     try {
-      const data = await request<{ messages: Message[]; hasMore: boolean; total: number }>({ action: "messages", jid, page: messagePage + 1, search: messageQuery });
+      const data = await request<{ messages: Message[]; hasMore: boolean; total: number }>({ action: "messages", jid, page: messagePage + 1, search: messageQuery, ...(instanceKey ? { instance: instanceKey } : {}) });
       if (version !== messageRequest.current) return;
       setMessages(current => [...new Map([...current, ...data.messages].map(m => [m.id, m])).values()].sort((a, b) => a.timestamp - b.timestamp));
       setMessagePage(p => p + 1); setHasMore(data.hasMore); setMatchTotal(data.total);
     } catch (e) { if (version === messageRequest.current) setMessageError(e instanceof Error ? e.message : "Não foi possível carregar"); }
     finally { if (version === messageRequest.current) setLoadingMessages(false); }
   };
+  const updateProfile = (profile: Chat) => {
+    setChats(current => current.map(chat => chat.jid === profile.jid ? { ...chat, ...profile } : chat));
+    setSelected(current => current?.jid === profile.jid ? { ...current, ...profile } : current);
+    setGlobalResults(current => current.map(result => result.chat.jid === profile.jid ? { ...result, chat: { ...result.chat, ...profile } } : result));
+  };
+  const changeInstance = (key: string) => {
+    if (key === instanceKey || deleting) return;
+    setRequestedInstance(key); setInstanceKey(key); setSelected(null); setChats([]); setMessages([]);
+    setSearch(""); setQuery(""); setPage(1); setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1);
+    setMessageSearch(""); setMessageQuery(""); setSyncRun(0); setSyncing(false);
+    setSyncStatus(""); setSyncError(""); setSyncWarning(""); setDeleteTarget(null); setDeleteError("");
+  };
+  const deleteMessage = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true); setDeleteError("");
+    try {
+      const result = await request<{ deleted: boolean; id: string }>({ action: "delete_message", instance: deleteTarget.instance, jid: deleteTarget.chat.jid, id: deleteTarget.message.id, confirm: true });
+      if (!result.deleted || result.id !== deleteTarget.message.id) throw new Error("Não foi possível confirmar a exclusão da mensagem.");
+      setMessages(current => current.filter(message => message.id !== result.id));
+      setGlobalResults(current => current.filter(item => item.chat.jid !== deleteTarget.chat.jid || item.message.id !== result.id));
+      setDeleteTarget(null); setRefresh(r => r + 1); setMessageRefresh(r => r + 1);
+    } catch (e) { setDeleteError(e instanceof Error ? e.message : "Não foi possível excluir a mensagem"); }
+    finally { setDeleting(false); }
+  };
+  const deleteControl = (message: Message, chat: Chat) => <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive" title="Excluir mensagem do app" aria-label={`Excluir mensagem ${message.id}`} disabled={!instanceKey || deleting} onClick={() => { setDeleteError(""); setDeleteTarget({ message, chat, instance: instanceKey }); }}><Trash2 className="h-3.5 w-3.5" /></Button>;
   return <section className="space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-lg font-heading font-semibold">Conversas WhatsApp</h2><p className="text-sm text-muted-foreground flex items-center gap-1"><ShieldCheck className="w-4 h-4" />Walliston{instance ? ` · ${instance}` : ""}</p></div>
-      <Button variant="outline" size="sm" onClick={() => setSyncRun(r => r + 1)} disabled={syncing}><RefreshCw className={`w-4 h-4 mr-2 ${syncing ? "animate-spin" : ""}`} />{syncing ? "Salvando histórico" : "Atualizar e salvar"}</Button>
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
+        {instances.length > 0 && <Select value={instanceKey} onValueChange={changeInstance} disabled={syncing || deleting}><SelectTrigger aria-label="Instância das conversas" className="w-full sm:w-56"><SelectValue placeholder="Instância" /></SelectTrigger><SelectContent className="z-[9999]">{instances.map(item => <SelectItem key={item.key} value={item.key}>{item.name}{!item.connected ? " · histórico salvo" : ""}</SelectItem>)}</SelectContent></Select>}
+        <Button variant="outline" size="sm" onClick={() => { profileCache.clear(); setSyncRun(r => r + 1); }} disabled={syncing || loadingChats || instances.some(item => item.key === instanceKey && !item.connected)}><RefreshCw className={`w-4 h-4 mr-2 ${syncing ? "animate-spin" : ""}`} />{syncing ? "Salvando histórico" : "Atualizar e salvar"}</Button>
+      </div>
     </header>
     {syncStatus && <p role="status" className="text-sm text-muted-foreground">{syncStatus}</p>}
     {syncError && <p role="alert" className="text-sm text-destructive">{syncError}</p>}
@@ -197,9 +279,9 @@ export default function AdminEvolutionConversations() {
       {!globalLoading && !globalError && globalResults.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma mensagem encontrada no histórico salvo.</p>}
       <div className="max-h-[60vh] overflow-y-auto divide-y divide-border">
         {globalResults.map(({ chat, message }) => <article key={`${chat.jid}-${message.id}`} className="py-3 space-y-2 min-w-0">
-          <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h4 className="font-semibold break-words">{chat.name}</h4><p className="text-xs text-muted-foreground break-words">{phoneLabel(chat)} · {dateTime(message.timestamp)}</p></div><Button variant="outline" size="sm" onClick={() => openConversation(chat)}>Abrir conversa</Button></div>
+          <div className="flex flex-wrap items-start justify-between gap-2"><div className="flex gap-2 min-w-0"><ContactAvatar chat={chat} instance={instanceKey} onProfile={updateProfile} /><div className="min-w-0"><h4 className="font-semibold break-words">{chat.name}</h4><p className="text-xs text-muted-foreground break-words">{phoneLabel(chat)} · {dateTime(message.timestamp)}</p></div></div><div className="flex items-center gap-1">{deleteControl(message, chat)}<Button variant="outline" size="sm" onClick={() => openConversation(chat)}>Abrir conversa</Button></div></div>
           <p className="text-xs text-muted-foreground">{message.fromMe ? "Número da clínica" : "Contato"}</p>
-          {message.kind !== "text" && <MessageMedia message={message} jid={chat.jid} />}
+          {message.kind !== "text" && <MessageMedia message={message} jid={chat.jid} instance={instanceKey} />}
           {message.text && <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{highlightParts(message.text, globalQuery).map((part, index) => part.match ? <mark key={index} className="bg-primary/25 text-inherit rounded-sm px-0.5">{part.text}</mark> : <span key={index}>{part.text}</span>)}</p>}
         </article>)}
       </div>
@@ -211,7 +293,7 @@ export default function AdminEvolutionConversations() {
         <p className="px-3 pb-2 text-xs text-muted-foreground">{total} conversas</p>
         <div className="max-h-[65vh] overflow-y-auto flex-1">
           {loadingChats ? <p className="p-4 text-muted-foreground" role="status">Carregando conversas…</p> : chatError ? <p role="alert" className="p-4 text-destructive text-sm">{chatError}</p> : chats.length === 0 ? <p className="p-4 text-muted-foreground text-sm">Nenhuma conversa encontrada no histórico do Evolution.</p> : chats.map(chat => <Button key={chat.jid} variant="ghost" onClick={() => openConversation(chat)} className={`w-full h-auto min-h-20 rounded-none justify-start px-3 py-3 border-b border-border whitespace-normal ${selected?.jid === chat.jid ? "bg-accent" : ""}`}>
-            <div className="text-left min-w-0 w-full space-y-1"><div className="font-semibold truncate">{chat.name}</div><div className="text-xs text-muted-foreground break-words">{phoneLabel(chat)}{chat.unread ? ` · ${chat.unread} não lidas` : ""}</div><div className="text-xs text-muted-foreground truncate">{chat.last?.text || (chat.last?.kind === "audio" ? "Áudio" : chat.last?.kind === "image" ? "Imagem" : chat.last?.kind === "video" ? "Vídeo" : chat.last?.kind === "sticker" ? "Figurinha" : chat.last?.kind === "document" ? "Documento" : "")}</div></div>
+            <ContactAvatar chat={chat} instance={instanceKey} onProfile={updateProfile} /><div className="text-left min-w-0 w-full space-y-1"><div className="font-semibold truncate">{chat.name}</div><div className="text-xs text-muted-foreground break-words">{phoneLabel(chat)}{chat.unread ? ` · ${chat.unread} não lidas` : ""}</div><div className="text-xs text-muted-foreground truncate">{chat.last?.text || (chat.last?.kind === "audio" ? "Áudio" : chat.last?.kind === "image" ? "Imagem" : chat.last?.kind === "video" ? "Vídeo" : chat.last?.kind === "sticker" ? "Figurinha" : chat.last?.kind === "document" ? "Documento" : "")}</div></div>
           </Button>)}
         </div>
         <div className="flex items-center justify-between gap-2 p-3 border-t border-border"><Button variant="outline" size="sm" disabled={page <= 1 || loadingChats} onClick={() => setPage(p => p - 1)}>Anterior</Button><span className="text-xs text-muted-foreground">{page}/{pages}</span><Button variant="outline" size="sm" disabled={page >= pages || loadingChats} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>
@@ -219,7 +301,7 @@ export default function AdminEvolutionConversations() {
       <div ref={conversationPanel} className={`${selected ? "flex" : "hidden md:flex"} min-w-0 flex-col scroll-mt-20`}>
         {selected ? <>
           <header className="p-3 border-b border-border space-y-2">
-            <div className="flex items-center gap-2 min-w-0"><Button variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={() => setSelected(null)} className="md:hidden shrink-0"><ArrowLeft className="h-4 w-4" /></Button><div className="min-w-0"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground break-words">{phoneLabel(selected)}</p></div></div>
+            <div className="flex items-center gap-2 min-w-0"><Button variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={() => setSelected(null)} className="md:hidden shrink-0"><ArrowLeft className="h-4 w-4" /></Button><ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} /><div className="min-w-0"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground break-words">{phoneLabel(selected)}</p></div></div>
             <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto nesta conversa" placeholder="Buscar assunto nesta conversa" value={messageSearch} onChange={e => setMessageSearch(e.target.value.slice(0, 100))} className="pl-9 pr-9" />{messageSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca nesta conversa" onClick={() => setMessageSearch("")} className="absolute right-1 top-1.5 h-7 w-7"><X className="w-4 h-4" /></Button>}</div>
           </header>
           <div className="flex-1 max-h-[70vh] overflow-y-auto p-3 md:p-5 space-y-4">
@@ -229,8 +311,8 @@ export default function AdminEvolutionConversations() {
             {messageError && <p role="alert" className="text-sm text-destructive">{messageError}</p>}
             {!loadingMessages && !messageError && messages.length === 0 && <p className="text-sm text-muted-foreground">{messageQuery ? `Nenhuma mensagem com “${messageQuery}” nesta conversa.` : "Nenhuma mensagem salva nesta conversa."}</p>}
             {messages.map(message => <article key={`${jid}-${message.id}`} className={`max-w-[92%] sm:max-w-[85%] w-fit min-w-0 rounded-lg px-3 py-2 ${message.fromMe ? "ml-auto bg-primary/10" : "bg-muted"}`}>
-              <p className="text-xs font-medium text-muted-foreground mb-1">{message.fromMe ? "Número da clínica" : message.sender || selected.name}</p>
-              {message.kind !== "text" && <MessageMedia key={`${jid}-${message.id}`} message={message} jid={selected.jid} />}
+              <div className="flex items-start justify-between gap-2"><div className="flex items-center gap-2 min-w-0">{!message.fromMe && <ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} />}<div className="min-w-0"><p className="text-xs font-medium text-muted-foreground break-words">{message.fromMe ? instance : selected.jid.endsWith("@g.us") ? message.sender || selected.name : selected.name}</p>{!message.fromMe && <p className="text-[11px] text-muted-foreground break-words">{phoneLabel(selected)}</p>}</div></div>{deleteControl(message, selected)}</div>
+              {message.kind !== "text" && <MessageMedia key={`${instanceKey}-${jid}-${message.id}`} message={message} jid={selected.jid} instance={instanceKey} />}
               {message.text && <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] mt-1">{highlightParts(message.text, messageQuery).map((part, index) => part.match ? <mark key={index} className="bg-primary/25 text-inherit rounded-sm px-0.5">{part.text}</mark> : <span key={index}>{part.text}</span>)}</p>}
               <p className="text-[11px] text-muted-foreground mt-1 text-right">{dateTime(message.timestamp)}</p>
             </article>)}
@@ -238,5 +320,11 @@ export default function AdminEvolutionConversations() {
         </> : <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground p-8"><MessageCircle className="w-10 h-10" /><p>Selecione uma conversa</p></div>}
       </div>
     </div>
+    <AlertDialog open={Boolean(deleteTarget)} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null); }}>
+      <AlertDialogContent onEscapeKeyDown={event => { if (deleting) event.preventDefault(); }}><AlertDialogHeader><AlertDialogTitle>Excluir esta mensagem do app?</AlertDialogTitle><AlertDialogDescription>Apenas esta mensagem de {deleteTarget?.chat.name}, na instância {instance}, será retirada do histórico exibido no app. A mensagem no Evolution e no WhatsApp será preservada.</AlertDialogDescription></AlertDialogHeader>
+        {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
+        <AlertDialogFooter><AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={event => { event.preventDefault(); void deleteMessage(); }}>{deleting ? "Excluindo…" : "Excluir mensagem"}</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </section>;
 }

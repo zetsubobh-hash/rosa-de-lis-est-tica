@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { canReadConversations, WALLISTON_ID, messageRecord, messageRecords, mediaRequest, readMedia, EvolutionRequestError, phoneFromRecord, conversationRecord, mergeConversation, hasNextMessagePage, foldSearchText, messageSearchPattern } from "../../supabase/functions/evolution-conversations/helpers";
+import { canReadConversations, WALLISTON_ID, messageRecord, messageRecords, mediaRequest, readMedia, EvolutionRequestError, phoneFromRecord, conversationRecord, mergeConversation, hasNextMessagePage, foldSearchText, messageSearchPattern, profilePictureFromRecord } from "../../supabase/functions/evolution-conversations/helpers";
 
 describe("Conversas exclusivas de Walliston", () => {
+  it("não apresenta o ID numérico da mensagem como celular e prioriza o número canônico da conversa", () => {
+    expect(phoneFromRecord({ id: "50973527543890", key: { remoteJid: "123456789012345@lid" } })).toBeNull();
+    expect(phoneFromRecord({ remoteJid: "5531995882521@s.whatsapp.net", phoneNumber: "50973527543890" })).toBe("5531995882521");
+  });
+  it("mantém fotos do WhatsApp sem aceitar endereços privados ou credenciais do Evolution", () => {
+    expect(profilePictureFromRecord({ profilePicUrl: "https://pps.whatsapp.net/photo.jpg" })).toBe("https://pps.whatsapp.net/photo.jpg");
+    expect(profilePictureFromRecord({ profilePicUrl: "http://localhost/private" })).toBeNull();
+    expect(profilePictureFromRecord({ profilePicUrl: "https://api.example.com/photo?apikey=private" })).toBeNull();
+  });
+  it("não troca o nome do contato pelo nome do celular conectado ao importar mensagens enviadas", () => {
+    expect(conversationRecord({ key: { remoteJid: "5531995882521@s.whatsapp.net", fromMe: true }, pushName: "Walliston" }, true)?.name).toBe("");
+  });
   it("identifica celulares sem confundir identificadores LID ou grupos com telefone", () => {
     expect(phoneFromRecord({ remoteJid: "5511999999999@s.whatsapp.net" })).toBe("5511999999999");
     expect(phoneFromRecord({ remoteJid: "123456789012345@lid" })).toBeNull();

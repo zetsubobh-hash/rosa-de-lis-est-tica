@@ -2,9 +2,10 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { conversationRequestSchema } from "./requestSchema.ts";
 import { listArchivedImages, searchArchivedMessages } from "./archiveSearch.ts";
+import { archivedChat, deleteArchivedMessage, listActiveChats } from "./archiveManagement.ts";
 import { readStoredMedia, downloadStoredMedia } from "./storedMedia.ts";
 import { downloadAndDecryptWhatsAppMedia, extractSavedThumbnail } from "./whatsappMedia.ts";
-import { canReadConversations, messageRecord, messageRecords, readMedia, EvolutionRequestError, providerMediaFailure, conversationRecord, mergeConversation, collectionRecords, hasNextMessagePage, messageSearchPattern } from "./helpers.ts";
+import { canReadConversations, messageRecord, messageRecords, readMedia, EvolutionRequestError, providerMediaFailure, conversationRecord, mergeConversation, collectionRecords, hasNextMessagePage, messageSearchPattern, profilePictureFromRecord } from "./helpers.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -39,13 +40,32 @@ Deno.serve(async (req) => {
       .in("key", ["evolution_api_url", "evolution_api_key", "evolution_instance_name"]);
     if (configError) return json({ error: "Não foi possível ler a conexão" }, 503);
     const cfg = Object.fromEntries((settings || []).map(r => [r.key, r.value]));
-    if (!cfg.evolution_api_url || !cfg.evolution_api_key || !cfg.evolution_instance_name) return json({ error: "Configure o número na aba WhatsApp" }, 400);
-    const base = cfg.evolution_api_url.replace(/\/+$/, "");
-    const instance = encodeURIComponent(cfg.evolution_instance_name);
+    const { data: connections, error: connectionError } = await db.from("evolution_instances").select("name,api_url,api_key,instance_name");
+    const { data: archives, error: archiveError } = await db.rpc("list_evolution_archive_instances");
+    if (connectionError || archiveError) return json({ error: "Não foi possível consultar as instâncias" }, 503);
+    const sources = new Map<string, { key: string; name: string; base: string; apiKey: string }>();
+    const addSource = (url: string, name: string, apiKey = "") => {
+      if (!url || !name) return;
+      const base = url.replace(/\/+$/, "");
+      const key = `${base}|${name}`;
+      if (!sources.has(key) || apiKey) sources.set(key, { key, name, base, apiKey });
+    };
+    addSource(cfg.evolution_api_url, cfg.evolution_instance_name, cfg.evolution_api_key);
+    for (const row of connections || []) addSource(row.api_url, row.instance_name, row.api_key);
+    for (const row of archives || []) {
+      const separator = row.instance.lastIndexOf("|");
+      if (separator > 0) addSource(row.instance.slice(0, separator), row.instance.slice(separator + 1));
+    }
+    const defaultKey = `${(cfg.evolution_api_url || "").replace(/\/+$/, "")}|${cfg.evolution_instance_name || ""}`;
+    const source = sources.get(input.instance || defaultKey) || (!input.instance ? sources.values().next().value : undefined);
+    if (!source) return json({ error: "Instância não encontrada. Selecione uma instância salva." }, 400);
+    const base = source.base;
+    const instance = encodeURIComponent(source.name);
     const call = async (path: string, body: object) => {
+      if (!source.apiKey) throw new Error("Histórico preservado. Esta instância não tem conexão configurada para consultar o Evolution.");
       const response = await fetch(`${base}/${path}/${instance}`, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(30000),
-        headers: { apikey: cfg.evolution_api_key, "Content-Type": "application/json" }, body: JSON.stringify(body),
+        headers: { apikey: source.apiKey, "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const text = await response.text();
       if (!response.ok) {
@@ -56,7 +76,7 @@ Deno.serve(async (req) => {
       }
       try { return JSON.parse(text); } catch { throw new Error("Resposta inválida do Evolution"); }
     };
-    const archiveInstance = `${base}|${cfg.evolution_instance_name}`;
+    const archiveInstance = source.key;
     const saveChats = async (raw: any[], isMessage = false) => {
       const merged = new Map<string, NonNullable<ReturnType<typeof conversationRecord>>>();
       for (const item of raw) {
@@ -72,6 +92,7 @@ Deno.serve(async (req) => {
         const previous = new Map((existing || []).map(c => [c.jid, c]));
         const { error } = await db.from("evolution_chat_archive").upsert(batch.map(c => ({
           ...mergeConversation(c, previous.get(c.jid)), instance: archiveInstance,
+          phone_verified: Boolean(c.phone || previous.get(c.jid)?.phone_verified),
         })), { onConflict: "instance,jid" });
         if (error) throw new Error("Não foi possível salvar as conversas");
       }
@@ -103,23 +124,42 @@ Deno.serve(async (req) => {
       const payload = await call("chat/findMessages", { where: {}, page: input.page, offset: 200 });
       const saved = await saveMessages(messageRecords(payload));
       const hasMore = hasNextMessagePage(payload, input.page, 200);
-      if (!hasMore) {
-        // Contact data may contain the real phone mapped to a WhatsApp LID.
-        try { await saveChats(collectionRecords(await call("chat/findContacts", { where: {} }), "contacts")); }
-        catch (e) { if (!(e instanceof EvolutionRequestError)) throw e; warning = "Alguns contatos não informaram o celular; os identificadores privados não serão exibidos como números."; }
-      }
+      // Do not import the phone's contact directory: profiles are resolved only
+      // for JIDs with an archived conversation, on demand in the visible list.
       return json({ saved, hasMore, nextPage: input.page + 1, warning });
     }
     if (input.action === "chats") {
-      let query = db.from("evolution_chat_archive").select("*", { count: "exact" }).eq("instance", archiveInstance);
-      const term = input.search.trim().replace(/[%_*,().\\]/g, " ").trim();
-      const digits = input.search.replace(/\D/g, "");
-      if (term) query = query.or(`name.ilike.%${term}%,phone.ilike.%${digits || term}%`);
-      const { data, count, error } = await query.order("last_timestamp", { ascending: false }).order("jid")
-        .range((input.page - 1) * 50, input.page * 50 - 1);
-      if (error) throw new Error("Não foi possível abrir as conversas salvas");
-      return json({ chats: (data || []).map(c => ({ jid: c.jid, name: c.name, phone: c.phone, unread: c.unread, last: c.last_message })),
-        total: count || 0, pages: Math.max(1, Math.ceil((count || 0) / 50)), instance: cfg.evolution_instance_name });
+      return json({ ...await listActiveChats(db, archiveInstance, input.search, input.page),
+        instance: source.name, instanceKey: source.key,
+        instances: [...sources.values()].map(s => ({ key: s.key, name: s.name, connected: Boolean(s.apiKey) })) });
+    }
+    if (input.action === "delete_message") {
+      return json(await deleteArchivedMessage(db, archiveInstance, input.jid, input.id));
+    }
+    if (input.action === "profile") {
+      const { data: existing, error: profileError } = await db.from("evolution_active_conversations").select("*")
+        .eq("instance", archiveInstance).eq("jid", input.jid).maybeSingle();
+      if (profileError) throw new Error("Não foi possível consultar o perfil");
+      if (!existing) return json({ error: "Este contato não tem conversa salva nesta instância" }, 404);
+      let chat = archivedChat(existing);
+      if (!source.apiKey) return json({ chat });
+      try {
+        const contacts = collectionRecords(await call("chat/findContacts", { where: { remoteJid: input.jid } }), "contacts");
+        const contact = contacts.map(c => conversationRecord(c)).find(c => c?.jid === input.jid);
+        if (contact) chat = { ...chat, name: contact.name || chat.name,
+          phone: contact.phone || chat.phone, avatar_url: contact.avatar_url || chat.avatar_url };
+      } catch { /* Missing contact/profile must never hide the saved conversation. */ }
+      if (!chat.avatar_url) {
+        try {
+          const result = await call("chat/fetchProfilePictureUrl", { number: chat.phone || input.jid });
+          chat.avatar_url = profilePictureFromRecord(result?.data || result);
+        } catch { /* WhatsApp profile privacy can make the photo unavailable. */ }
+      }
+      const { error: saveError } = await db.from("evolution_chat_archive").update({
+        name: chat.name, phone: chat.phone, avatar_url: chat.avatar_url, phone_verified: Boolean(chat.phone),
+      }).eq("instance", archiveInstance).eq("jid", input.jid);
+      if (saveError) throw new Error("Não foi possível salvar a identificação do contato");
+      return json({ chat });
     }
     if (input.action === "global_search") {
       return json(await searchArchivedMessages(db, archiveInstance, input.search, input.page));
@@ -129,7 +169,7 @@ Deno.serve(async (req) => {
     }
     if (input.action === "messages") {
       let query = db.from("evolution_message_archive").select("content", { count: "exact" })
-        .eq("instance", archiveInstance).eq("jid", input.jid);
+        .eq("instance", archiveInstance).eq("jid", input.jid).is("deleted_at", null);
       // Subject search runs over the stored folded text, so accents and capital letters
       // never hide a message and the match count covers the whole conversation.
       const pattern = messageSearchPattern(input.search);
@@ -140,6 +180,9 @@ Deno.serve(async (req) => {
       return json({ messages: (data || []).map(r => r.content).sort((a: any, b: any) => a.timestamp - b.timestamp),
         hasMore: input.page * 50 < (count || 0), total: count || 0, searching: Boolean(pattern) });
     }
+    const { data: ownedMessage, error: ownedError } = await db.from("evolution_message_archive").select("message_id")
+      .eq("instance", archiveInstance).eq("jid", input.jid).eq("message_id", input.id).is("deleted_at", null).maybeSingle();
+    if (ownedError || !ownedMessage) return json({ error: "Mensagem não encontrada nesta instância e conversa" }, 404);
     const payload = await call("chat/findMessages", {
       where: { key: { remoteJid: input.jid, ...(input.action === "media" ? { id: input.id } : {}) } },
       page: 1, offset: 1,

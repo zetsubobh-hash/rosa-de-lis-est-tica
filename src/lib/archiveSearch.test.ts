@@ -5,13 +5,14 @@ describe("Busca geral de conversas", () => {
   it("busca todas as conversas da instância antes de paginar e identifica cada contato", async () => {
     const messages = [{ jid: "ana", content: { id: "1", text: "Horário de Ana" } }, { jid: "bia", content: { id: "2", text: "Horário de Bia" } }];
     const range = vi.fn().mockResolvedValue({ data: messages, count: 120, error: null });
-    const messageQuery: any = { select: vi.fn(), eq: vi.fn(), ilike: vi.fn(), order: vi.fn(), range };
-    for (const name of ["select", "eq", "ilike", "order"]) messageQuery[name].mockReturnValue(messageQuery);
-    const contactQuery: any = { select: vi.fn(), eq: vi.fn(), in: vi.fn().mockResolvedValue({ data: [{ jid: "ana", name: "Ana", phone: "5511999999999" }, { jid: "bia", name: "Bia", phone: null }], error: null }) };
+    const messageQuery: any = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), ilike: vi.fn(), order: vi.fn(), range };
+    for (const name of ["select", "eq", "is", "ilike", "order"]) messageQuery[name].mockReturnValue(messageQuery);
+    const contactQuery: any = { select: vi.fn(), eq: vi.fn(), in: vi.fn().mockResolvedValue({ data: [{ jid: "ana", name: "Ana", phone: "5511999999999", phone_verified: true }, { jid: "bia", name: "Bia", phone: null }], error: null }) };
     contactQuery.select.mockReturnValue(contactQuery); contactQuery.eq.mockReturnValue(contactQuery);
     const db = { from: vi.fn((table: string) => table === "evolution_message_archive" ? messageQuery : contactQuery) };
     const result = await searchArchivedMessages(db, "configured-instance", "HORÁRIO", 2);
     expect(messageQuery.eq.mock.calls).toEqual([["instance", "configured-instance"]]);
+    expect(messageQuery.is).toHaveBeenCalledWith("deleted_at", null);
     expect(messageQuery.ilike).toHaveBeenCalledWith("search_text", "%horario%");
     expect(range).toHaveBeenCalledWith(50, 99);
     expect(messageQuery.ilike.mock.invocationCallOrder[0]).toBeLessThan(range.mock.invocationCallOrder[0]);
@@ -29,8 +30,8 @@ describe("Busca geral de conversas", () => {
   it("lista imagens arquivadas da instância com paginação de 24 itens e identifica cada contato", async () => {
     const rows = [{ jid: "5511999999999@s.whatsapp.net", content: { id: "img-1", kind: "image", text: "Antes", timestamp: 200 } }];
     const range = vi.fn().mockResolvedValue({ data: rows, count: 50, error: null });
-    const messageQuery: any = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), range };
-    for (const name of ["select", "eq", "order"]) messageQuery[name].mockReturnValue(messageQuery);
+    const messageQuery: any = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), order: vi.fn(), range };
+    for (const name of ["select", "eq", "is", "order"]) messageQuery[name].mockReturnValue(messageQuery);
     const contactQuery: any = { select: vi.fn(), eq: vi.fn(), in: vi.fn().mockResolvedValue({ data: [{ jid: "5511999999999@s.whatsapp.net", name: "Carla", phone: "5511999999999", unread: 0 }], error: null }) };
     contactQuery.select.mockReturnValue(contactQuery); contactQuery.eq.mockReturnValue(contactQuery);
     const db = { from: vi.fn((table: string) => table === "evolution_message_archive" ? messageQuery : contactQuery) };

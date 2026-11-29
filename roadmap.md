@@ -1,4 +1,5 @@
-- [ ] Separar Conversas WhatsApp por instância, sem remover histórico; excluir mensagens somente por confirmação manual, mostrar fotos/telefones do Evolution e listar apenas contatos com mensagens.
+- [x] Separar Conversas WhatsApp por instância, sem remover histórico; exclusão individual confirmada, fotos/telefones do Evolution sob demanda e somente contatos com mensagens. 37 testes passaram; desktop/mobile conferidos com dados simulados; 29.570 mensagens preservadas, nenhuma exclusão real.
+- [ ] Identificar mensagens misturadas do histórico antigo: todas as 29.570 mensagens estão registradas na mesma origem Rosa de Lis; aguarda foto da conversa afetada para identificar a divergência sem redistribuir/apagar dados arbitrariamente. Conferência com a conta real de Walliston indisponível pela autenticação externa.
 - [ ] Conferir troca de senha com a conta real de Walliston: sessão externa indisponível; não alterada a senha real.
 - [x] Adicionar troca segura de senha na própria conta de Walliston: sete testes aprovados e fluxo simulado conferido em computador/celular.
 - [x] Verificar exclusividade da Auditoria para Walliston: menu e tela restritos, políticas SELECT/DELETE conferidas no banco; nenhum acesso ampliado.

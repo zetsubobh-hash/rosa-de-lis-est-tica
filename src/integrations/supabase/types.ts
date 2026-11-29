@@ -416,6 +416,7 @@ export type Database = {
           last_timestamp: number
           name: string
           phone: string | null
+          phone_verified: boolean
           unread: number
           updated_at: string
         }
@@ -428,6 +429,7 @@ export type Database = {
           last_timestamp?: number
           name: string
           phone?: string | null
+          phone_verified?: boolean
           unread?: number
           updated_at?: string
         }
@@ -440,6 +442,7 @@ export type Database = {
           last_timestamp?: number
           name?: string
           phone?: string | null
+          phone_verified?: boolean
           unread?: number
           updated_at?: string
         }
@@ -1388,6 +1391,7 @@ export type Database = {
           last_timestamp: number | null
           name: string | null
           phone: string | null
+          phone_verified: boolean | null
           unread: number | null
         }
         Relationships: []

@@ -11,5 +11,5 @@ export const conversationRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("messages"), instance, jid, page, search: z.string().max(100).default("") }),
   z.object({ action: z.literal("media"), instance, jid, id: z.string().min(1).max(200) }),
   z.object({ action: z.literal("profile"), instance, jid }),
-  z.object({ action: z.literal("delete_message"), instance, jid, id: z.string().min(1).max(200), confirm: z.literal(true) }),
+  z.object({ action: z.literal("delete_message"), instance: z.string().min(1).max(500), jid, id: z.string().min(1).max(200), confirm: z.literal(true) }),
 ]);

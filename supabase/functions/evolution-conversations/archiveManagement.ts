@@ -2,7 +2,7 @@ import { phoneFromRecord, profilePictureFromRecord } from "./helpers.ts";
 
 // Every caller must first pass the Walliston JWT + role gate in index.ts.
 export function archivedChat(row: any) {
-  return { jid: row.jid, name: row.name, phone: phoneFromRecord({ remoteJid: row.jid, phone: row.phone }),
+  return { jid: row.jid, name: row.name, phone: phoneFromRecord({ remoteJid: row.jid, phone: row.phone_verified ? row.phone : null }),
     avatar_url: profilePictureFromRecord(row), unread: row.unread, last: row.last_message };
 }
 

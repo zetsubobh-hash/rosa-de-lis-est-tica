@@ -5,6 +5,14 @@ Deno.test("sync request sent by the archive screen is valid", () => {
   if (!parsed.success) throw new Error("Archive synchronization request rejected");
 });
 
+Deno.test("manual deletion requires explicit confirmation and an instance", () => {
+  const body = { action: "delete_message", instance: "https://evolution.example.com|Rosa de Lis", jid: "5531995882521@s.whatsapp.net", id: "message-1" };
+  if (conversationRequestSchema.safeParse(body).success) throw new Error("Unconfirmed deletion accepted");
+  if (conversationRequestSchema.safeParse({ ...body, instance: undefined, confirm: true }).success) throw new Error("Unscoped deletion accepted");
+  if (!conversationRequestSchema.safeParse({ ...body, confirm: true }).success) throw new Error("Confirmed deletion rejected");
+  if (!conversationRequestSchema.safeParse({ action: "profile", instance: body.instance, jid: body.jid }).success) throw new Error("Scoped profile rejected");
+});
+
 Deno.test("chat, message and media requests accept provider identifiers", () => {
   const requests = [
     { action: "chats", search: "", page: 1 },

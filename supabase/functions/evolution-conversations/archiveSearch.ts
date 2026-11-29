@@ -12,7 +12,7 @@ export async function searchArchivedMessages(db: any, instance: string, search: 
   if (error) throw new Error("Não foi possível buscar no histórico salvo");
   const jids = [...new Set((data || []).map((row: any) => row.jid))];
   const contacts = jids.length ? await db.from("evolution_chat_archive")
-    .select("jid,name,phone,unread,avatar_url").eq("instance", instance).in("jid", jids) : { data: [], error: null };
+    .select("jid,name,phone,unread,avatar_url,phone_verified").eq("instance", instance).in("jid", jids) : { data: [], error: null };
   if (contacts.error) throw new Error("Não foi possível identificar os contatos encontrados");
   const chats = new Map((contacts.data || []).map((chat: any) => [chat.jid, chat]));
   return {
@@ -34,7 +34,7 @@ export async function listArchivedImages(db: any, instance: string, page: number
   if (error) throw new Error("Não foi possível carregar as imagens salvas");
   const jids = [...new Set((data || []).map((row: any) => row.jid))];
   const contacts = jids.length ? await db.from("evolution_chat_archive")
-    .select("jid,name,phone,unread,avatar_url").eq("instance", instance).in("jid", jids) : { data: [], error: null };
+    .select("jid,name,phone,unread,avatar_url,phone_verified").eq("instance", instance).in("jid", jids) : { data: [], error: null };
   if (contacts.error) throw new Error("Não foi possível identificar os contatos das imagens");
   const chats = new Map((contacts.data || []).map((chat: any) => [chat.jid, chat]));
   return {

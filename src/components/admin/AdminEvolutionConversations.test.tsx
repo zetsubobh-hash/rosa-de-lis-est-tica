@@ -7,6 +7,39 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invo
 afterEach(() => { cleanup(); invoke.mockReset(); });
 
 describe("Arquivos indisponíveis nas conversas", () => {
+  it("exige confirmação manual e exclui só a mensagem escolhida na instância Rosa de Lis", async () => {
+    const instanceKey = "https://evolution.example.com|Rosa de Lis";
+    let deleted = false;
+    invoke.mockImplementation(async (_name, { body }) => {
+      if (body.action === "chats") return { data: { chats: [{ jid: "5531995882521@s.whatsapp.net", name: "Cliente Rosa", phone: "5531995882521", last: null }], pages: 1, total: 1, instance: "Rosa de Lis", instanceKey, instances: [{ key: instanceKey, name: "Rosa de Lis", connected: true }] } };
+      if (body.action === "messages") return { data: { messages: deleted ? [] : [{ id: "chosen", kind: "text", text: "Mensagem escolhida", timestamp: 100 }], total: deleted ? 0 : 1, hasMore: false } };
+      if (body.action === "delete_message") { deleted = true; return { data: { deleted: true, id: "chosen" } }; }
+      throw new Error("Unexpected action");
+    });
+    render(<AdminEvolutionConversations />);
+    fireEvent.click(await screen.findByRole("button", { name: /Cliente Rosa/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir mensagem chosen" }));
+    expect(invoke.mock.calls.some(([, { body }]) => body.action === "delete_message")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(invoke.mock.calls.some(([, { body }]) => body.action === "delete_message")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Excluir mensagem chosen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir mensagem" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("evolution-conversations", { body: { action: "delete_message", instance: instanceKey, jid: "5531995882521@s.whatsapp.net", id: "chosen", confirm: true } }));
+    await waitFor(() => expect(screen.queryByText("Mensagem escolhida")).not.toBeInTheDocument());
+  });
+  it("mantém mensagem visível quando o serviço não confirma a exclusão", async () => {
+    invoke.mockImplementation(async (_name, { body }) => {
+      if (body.action === "chats") return { data: { chats: [{ jid: "5531995882521@s.whatsapp.net", name: "Cliente Rosa", phone: "5531995882521", last: null }], pages: 1, total: 1, instance: "Rosa de Lis", instanceKey: "saved-instance" } };
+      if (body.action === "messages") return { data: { messages: [{ id: "chosen", kind: "text", text: "Preservada", timestamp: 100 }], hasMore: false } };
+      return { data: { deleted: true, id: "another-message" } };
+    });
+    render(<AdminEvolutionConversations />);
+    fireEvent.click(await screen.findByRole("button", { name: /Cliente Rosa/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir mensagem chosen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir mensagem" }));
+    await screen.findByRole("alert");
+    expect(screen.getByText("Preservada")).toBeVisible();
+  });
   it("mantém a página 2 sem sincronizar automaticamente ou voltar após o atraso da busca", async () => {
     invoke.mockImplementation(async (_name, { body }) => {
       if (body.action !== "chats") throw new Error("Atualização automática inesperada");
