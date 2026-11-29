@@ -71,6 +71,12 @@ export default function AppAccessGate({ children }: { children: ReactNode }) {
             {isError ? "Confira sua conexão e tente novamente." : "O acesso da equipe está suspenso. O site e os atendimentos dos clientes continuam disponíveis."}
           </p>
         </div>
+        {!isError && data?.invoice_notice_enabled && (
+          <div role="alert" className="border-l-4 border-destructive bg-muted p-4 text-left space-y-1">
+            <p className="font-body font-semibold text-destructive">Fatura pendente</p>
+            <p className="font-body text-sm text-foreground">Para continuar usando o app, é necessário pagar a fatura pendente.</p>
+          </div>
+        )}
         {isError && <Button variant="outline" onClick={() => refetch()} className="gap-2"><RefreshCw className="h-4 w-4" />Tentar novamente</Button>}
         {user ? (
           <div className="space-y-3">

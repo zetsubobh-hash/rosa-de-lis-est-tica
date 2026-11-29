@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 export interface AppAccessStatus {
   enabled: boolean;
   can_manage: boolean;
+  invoice_notice_enabled: boolean;
 }
 
 export const useAppAccess = () => {
@@ -21,7 +22,7 @@ export const useAppAccess = () => {
         typeof data.enabled !== "boolean" || typeof data.can_manage !== "boolean") {
         throw new Error("Não foi possível verificar o acesso ao app.");
       }
-      return { enabled: data.enabled, can_manage: data.can_manage };
+      return { enabled: data.enabled, can_manage: data.can_manage, invoice_notice_enabled: data.invoice_notice_enabled === true };
     },
     staleTime: 0,
     refetchInterval: 15_000,
@@ -36,5 +37,11 @@ export const useAppAccess = () => {
     await client.invalidateQueries({ queryKey: ["app-access"] });
   };
 
-  return { ...query, authLoading: loading, setEnabled };
+  const setInvoiceNotice = async (enabled: boolean) => {
+    const { error } = await supabase.rpc("set_app_invoice_notice", { p_enabled: enabled });
+    if (error) throw error;
+    await client.invalidateQueries({ queryKey: ["app-access"] });
+  };
+
+  return { ...query, authLoading: loading, setEnabled, setInvoiceNotice };
 };

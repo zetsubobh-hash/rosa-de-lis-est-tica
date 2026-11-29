@@ -5,10 +5,11 @@ import AppAccessGate from "./AppAccessGate";
 import AdminAppAccess from "./admin/AdminAppAccess";
 
 const state = vi.hoisted(() => ({
-  data: { enabled: true, can_manage: false },
+  data: { enabled: true, can_manage: false, invoice_notice_enabled: false },
   isError: false,
   user: null as null | { id: string },
   setEnabled: vi.fn().mockResolvedValue(undefined),
+  setInvoiceNotice: vi.fn().mockResolvedValue(undefined),
   refetch: vi.fn(),
 }));
 vi.mock("@/hooks/useAppAccess", () => ({ useAppAccess: () => ({ ...state, isPending: false, authLoading: false }) }));
@@ -28,10 +29,11 @@ const renderGate = (path = "/") => render(
 
 beforeEach(() => {
   cleanup();
-  state.data = { enabled: true, can_manage: false };
+  state.data = { enabled: true, can_manage: false, invoice_notice_enabled: false };
   state.user = null;
   state.isError = false;
   state.setEnabled.mockReset().mockResolvedValue(undefined);
+  state.setInvoiceNotice.mockReset().mockResolvedValue(undefined);
 });
 
 describe("Bloqueio geral do app", () => {
@@ -51,7 +53,7 @@ describe("Bloqueio geral do app", () => {
   );
 
   it("preserva acesso do master ao painel para reativação", () => {
-    state.data = { enabled: false, can_manage: true };
+    state.data = { enabled: false, can_manage: true, invoice_notice_enabled: false };
     renderGate("/admin");
     expect(screen.getByText("Painel master disponível")).toBeTruthy();
   });
@@ -111,10 +113,45 @@ describe("Bloqueio geral do app", () => {
   });
 
   it("master pode reativar pelo mesmo controle", async () => {
-    state.data = { enabled: false, can_manage: true };
+    state.data = { enabled: false, can_manage: true, invoice_notice_enabled: false };
     render(<AdminAppAccess />);
     fireEvent.click(screen.getByRole("button", { name: "Reativar acesso da equipe" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirmar" })); });
     expect(state.setEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it("mostra aviso somente quando habilitado e painel bloqueado", () => {
+    state.data.enabled = false;
+    state.data.invoice_notice_enabled = true;
+    renderGate("/parceiro");
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("não mostra aviso quando desligado", () => {
+    state.data.enabled = false;
+    renderGate("/admin");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each(["/", "/meus-agendamentos", "/parceiro"])("não cobra fatura em acesso liberado: %s", path => {
+    state.data.invoice_notice_enabled = true;
+    renderGate(path);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("master liga aviso sem alterar bloqueio", async () => {
+    state.data.can_manage = true;
+    render(<AdminAppAccess />);
+    await act(async () => { fireEvent.click(screen.getByRole("switch")); });
+    expect(state.setInvoiceNotice).toHaveBeenCalledWith(true);
+    expect(state.setEnabled).not.toHaveBeenCalled();
+  });
+
+  it("master desliga aviso sem reativar acesso", async () => {
+    state.data = { enabled: false, can_manage: true, invoice_notice_enabled: true };
+    render(<AdminAppAccess />);
+    await act(async () => { fireEvent.click(screen.getByRole("switch")); });
+    expect(state.setInvoiceNotice).toHaveBeenCalledWith(false);
+    expect(state.setEnabled).not.toHaveBeenCalled();
   });
 });

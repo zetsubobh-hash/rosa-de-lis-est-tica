@@ -153,18 +153,21 @@ export type Database = {
           created_at: string
           enabled: boolean
           id: boolean
+          invoice_notice_enabled: boolean
           updated_at: string
         }
         Insert: {
           created_at?: string
           enabled?: boolean
           id?: boolean
+          invoice_notice_enabled?: boolean
           updated_at?: string
         }
         Update: {
           created_at?: string
           enabled?: boolean
           id?: boolean
+          invoice_notice_enabled?: boolean
           updated_at?: string
         }
         Relationships: []
@@ -1465,6 +1468,7 @@ export type Database = {
         }[]
       }
       set_app_access_enabled: { Args: { p_enabled: boolean }; Returns: Json }
+      set_app_invoice_notice: { Args: { p_enabled: boolean }; Returns: Json }
       spin_welcome_roulette: { Args: never; Returns: Json }
       strip_client_name_emojis: { Args: { _name: string }; Returns: string }
       strip_client_name_prefix: { Args: { _name: string }; Returns: string }

@@ -1,3 +1,4 @@
+- [x] Adicionar aviso opcional de fatura pendente nos painéis bloqueados, controlado por Walliston, sem afetar clientes; 22 testes aprovados, permissões verificadas e aviso ligado/desligado conferido no celular por simulação. Controle real com Walliston conectado segue indisponível pela sessão externa.
 - [x] Ajustar bloqueio para somente painéis de parceiros e outros admins, mantendo site e clientes online; 15 testes aprovados e site/painéis conferidos com bloqueio simulado no navegador.
 - [x] Adicionar bloqueio geral do app exclusivo de Walliston master: confirmação, reativação, consulta a cada 15 segundos, 12 testes aprovados, permissões verificadas e tela de suspensão conferida em desktop/mobile sem suspender o app real.
 - [ ] Conferir bloqueio e reativação com Walliston conectado: sessão de teste indisponível na autenticação externa; app mantido ativo, fluxo de suspensão testado por simulação e permissões reais verificadas.
