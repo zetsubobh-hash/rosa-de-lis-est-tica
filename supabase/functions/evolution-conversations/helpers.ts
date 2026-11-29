@@ -5,8 +5,12 @@ export function canReadConversations(userId: string, roles: string[]) {
 }
 
 export function phoneFromRecord(record: any): string | null {
-  const candidates = [record.phoneNumber, record.phone, record.remoteJidAlt, record.key?.remoteJidAlt,
-    record.lastMessage?.key?.remoteJidAlt, record.remoteJid, record.key?.remoteJid, record.id];
+  // A database/message ID is NOT a telephone. Prefer the canonical phone JID;
+  // only explicit phone fields or verified LID alternatives may supply bare digits.
+  const candidates = [record.remoteJid, record.key?.remoteJid,
+    typeof record.id === "string" && record.id.endsWith("@s.whatsapp.net") ? record.id : null,
+    record.remoteJidAlt, record.key?.remoteJidAlt, record.lastMessage?.key?.remoteJidAlt,
+    record.phoneNumber, record.phone];
   for (const value of candidates) {
     if (typeof value !== "string" || /@(lid|g\.us|broadcast)$/.test(value)) continue;
     const digits = value.split("@")[0].split(":")[0].replace(/\D/g, "");
@@ -19,7 +23,8 @@ export function conversationRecord(record: any, isMessage = false) {
   const jid = String(record.remoteJid || record.key?.remoteJid || record.id || "");
   if (!/^[\w.+:-]+@(s\.whatsapp\.net|g\.us|lid|broadcast)$/.test(jid)) return null;
   const last = isMessage ? messageRecord(record) : record.lastMessage ? messageRecord(record.lastMessage) : null;
-  return { jid, name: String(record.name || record.pushName || record.lastMessage?.pushName || ""),
+  return { jid, name: String(record.name || (isMessage && record.key?.fromMe ? "" : record.pushName) || (!record.lastMessage?.key?.fromMe ? record.lastMessage?.pushName : "") || ""),
+    avatar_url: profilePictureFromRecord(record),
     phone: phoneFromRecord(record), unread: Number(record.unreadMessages || record.unreadCount) || 0,
     last_message: last, last_timestamp: last?.timestamp || 0 };
 }
@@ -28,8 +33,20 @@ export function mergeConversation(incoming: NonNullable<ReturnType<typeof conver
   const latest = incoming.last_timestamp >= Number(previous?.last_timestamp || 0);
   return { ...incoming, name: incoming.name || previous?.name || incoming.phone || "Conversa",
     phone: incoming.phone || previous?.phone || null,
+    avatar_url: incoming.avatar_url || previous?.avatar_url || null,
     last_message: latest ? incoming.last_message || previous?.last_message || null : previous.last_message,
     last_timestamp: Math.max(incoming.last_timestamp, Number(previous?.last_timestamp || 0)) };
+}
+
+export function profilePictureFromRecord(record: any): string | null {
+  const candidate = record.profilePictureUrl || record.profilePicUrl || record.picture || record.avatar_url;
+  if (typeof candidate !== "string") return null;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== "https:" || url.username || url.password || url.port
+      || !/(^|\.)(whatsapp\.net|whatsapp\.com|fbcdn\.net|fbsbx\.com)$/.test(url.hostname)) return null;
+    return url.href;
+  } catch { return null; }
 }
 
 export function hasNextMessagePage(payload: any, page: number, size: number) {

@@ -408,6 +408,7 @@ export type Database = {
       }
       evolution_chat_archive: {
         Row: {
+          avatar_url: string | null
           created_at: string
           instance: string
           jid: string
@@ -419,6 +420,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          avatar_url?: string | null
           created_at?: string
           instance: string
           jid: string
@@ -430,6 +432,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          avatar_url?: string | null
           created_at?: string
           instance?: string
           jid?: string
@@ -485,6 +488,7 @@ export type Database = {
         Row: {
           content: Json
           created_at: string
+          deleted_at: string | null
           instance: string
           jid: string
           message_id: string
@@ -495,6 +499,7 @@ export type Database = {
         Insert: {
           content: Json
           created_at?: string
+          deleted_at?: string | null
           instance: string
           jid: string
           message_id: string
@@ -505,6 +510,7 @@ export type Database = {
         Update: {
           content?: Json
           created_at?: string
+          deleted_at?: string | null
           instance?: string
           jid?: string
           message_id?: string
@@ -1373,7 +1379,19 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      evolution_active_conversations: {
+        Row: {
+          avatar_url: string | null
+          instance: string | null
+          jid: string | null
+          last_message: Json | null
+          last_timestamp: number | null
+          name: string | null
+          phone: string | null
+          unread: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       agenda_phone_matches: {
@@ -1418,6 +1436,12 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      list_evolution_archive_instances: {
+        Args: never
+        Returns: {
+          instance: string
+        }[]
       }
       log_audit: {
         Args: {

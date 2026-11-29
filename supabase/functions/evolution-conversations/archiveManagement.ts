@@ -1,0 +1,28 @@
+import { phoneFromRecord, profilePictureFromRecord } from "./helpers.ts";
+
+// Every caller must first pass the Walliston JWT + role gate in index.ts.
+export function archivedChat(row: any) {
+  return { jid: row.jid, name: row.name, phone: phoneFromRecord({ remoteJid: row.jid, phone: row.phone }),
+    avatar_url: profilePictureFromRecord(row), unread: row.unread, last: row.last_message };
+}
+
+export async function listActiveChats(db: any, instance: string, search: string, page: number) {
+  let query = db.from("evolution_active_conversations").select("*", { count: "exact" }).eq("instance", instance);
+  const term = search.trim().replace(/[%_*,().\\]/g, " ").trim();
+  const digits = search.replace(/\D/g, "");
+  if (term) query = query.or(`name.ilike.%${term}%,phone.ilike.%${digits || term}%`);
+  const { data, count, error } = await query.order("last_timestamp", { ascending: false }).order("jid")
+    .range((page - 1) * 50, page * 50 - 1);
+  if (error) throw new Error("Não foi possível abrir as conversas salvas");
+  return { chats: (data || []).map(archivedChat), total: count || 0, pages: Math.max(1, Math.ceil((count || 0) / 50)) };
+}
+
+export async function deleteArchivedMessage(db: any, instance: string, jid: string, id: string) {
+  // Keep a tombstone so manual imports cannot resurrect a removed message.
+  // Never send a delete/revoke request to Evolution or WhatsApp.
+  const { data, error } = await db.from("evolution_message_archive").update({ deleted_at: new Date().toISOString() })
+    .eq("instance", instance).eq("jid", jid).eq("message_id", id).is("deleted_at", null).select("message_id");
+  if (error) throw new Error("Não foi possível excluir a mensagem");
+  if (!data?.some((row: any) => row.message_id === id)) throw new Error("Mensagem não encontrada nesta instância e conversa");
+  return { deleted: true, id };
+}

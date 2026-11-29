@@ -2,11 +2,14 @@ import { z } from "npm:zod@3";
 
 const page = z.number().int().min(1).max(100000).default(1);
 const jid = z.string().regex(/^[\w.+:-]+@(s\.whatsapp\.net|g\.us|lid|broadcast)$/).max(160);
+const instance = z.string().min(1).max(500).optional();
 export const conversationRequestSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("sync"), page }),
-  z.object({ action: z.literal("chats"), search: z.string().max(100).default(""), page }),
-  z.object({ action: z.literal("global_search"), search: z.string().min(1).max(100), page }),
-  z.object({ action: z.literal("images"), page }),
-  z.object({ action: z.literal("messages"), jid, page, search: z.string().max(100).default("") }),
-  z.object({ action: z.literal("media"), jid, id: z.string().min(1).max(200) }),
+  z.object({ action: z.literal("sync"), instance, page }),
+  z.object({ action: z.literal("chats"), instance, search: z.string().max(100).default(""), page }),
+  z.object({ action: z.literal("global_search"), instance, search: z.string().min(1).max(100), page }),
+  z.object({ action: z.literal("images"), instance, page }),
+  z.object({ action: z.literal("messages"), instance, jid, page, search: z.string().max(100).default("") }),
+  z.object({ action: z.literal("media"), instance, jid, id: z.string().min(1).max(200) }),
+  z.object({ action: z.literal("profile"), instance, jid }),
+  z.object({ action: z.literal("delete_message"), instance, jid, id: z.string().min(1).max(200), confirm: z.literal(true) }),
 ]);
