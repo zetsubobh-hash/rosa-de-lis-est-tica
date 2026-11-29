@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type FormEvent } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { LockKeyhole, LogIn, RefreshCw } from "lucide-react";
 import { useAppAccess } from "@/hooks/useAppAccess";
 import { useAuth } from "@/contexts/AuthContext";
@@ -46,6 +46,9 @@ export default function AppAccessGate({ children }: { children: ReactNode }) {
     }
   };
 
+  const isStaffPanel = /^\/(admin|parceiro)(\/|$)/.test(location.pathname);
+  if (!isStaffPanel) return <>{children}</>;
+
   if (authLoading || isPending) return (
     <div className="min-h-screen grid place-items-center bg-background" role="status" aria-label="Verificando acesso">
       <RefreshCw className="h-6 w-6 animate-spin text-primary motion-reduce:animate-none" />
@@ -53,9 +56,7 @@ export default function AppAccessGate({ children }: { children: ReactNode }) {
   );
 
   if (!isError && data?.enabled) return <>{children}</>;
-  if (!isError && data?.can_manage) {
-    return location.pathname === "/admin" ? <>{children}</> : <Navigate to="/admin" replace />;
-  }
+  if (!isError && data?.can_manage) return <>{children}</>;
 
   return (
     <main className="min-h-screen bg-background flex items-center justify-center px-6 py-12">
@@ -64,10 +65,10 @@ export default function AppAccessGate({ children }: { children: ReactNode }) {
         <h1 className="font-display text-3xl text-foreground">Rosa de Lis Estética</h1>
         <div className="space-y-2">
           <h2 className="font-body text-lg font-semibold text-foreground">
-            {isError ? "Não foi possível verificar o acesso" : "App temporariamente indisponível"}
+            {isError ? "Não foi possível verificar o acesso" : "Acesso ao painel suspenso"}
           </h2>
           <p className="font-body text-sm text-muted-foreground">
-            {isError ? "Confira sua conexão e tente novamente." : "O acesso está suspenso. Volte mais tarde."}
+            {isError ? "Confira sua conexão e tente novamente." : "O acesso da equipe está suspenso. O site e os atendimentos dos clientes continuam disponíveis."}
           </p>
         </div>
         {isError && <Button variant="outline" onClick={() => refetch()} className="gap-2"><RefreshCw className="h-4 w-4" />Tentar novamente</Button>}

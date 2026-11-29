@@ -1,3 +1,4 @@
+- [x] Ajustar bloqueio para somente painéis de parceiros e outros admins, mantendo site e clientes online; 15 testes aprovados e site/painéis conferidos com bloqueio simulado no navegador.
 - [x] Adicionar bloqueio geral do app exclusivo de Walliston master: confirmação, reativação, consulta a cada 15 segundos, 12 testes aprovados, permissões verificadas e tela de suspensão conferida em desktop/mobile sem suspender o app real.
 - [ ] Conferir bloqueio e reativação com Walliston conectado: sessão de teste indisponível na autenticação externa; app mantido ativo, fluxo de suspensão testado por simulação e permissões reais verificadas.
 - [x] Recuperar imagens armazenadas no Evolution antes do download WhatsApp, renovar links S3 pela mensagem verificada e validar HTTPS/DNS/MIME/tamanho; 28 testes passaram e função publicada. Abertura de uma imagem real no painel permanece bloqueada pela sessão externa de Walliston (401 no teste remoto).

@@ -21,6 +21,7 @@ const renderGate = (path = "/") => render(
       <Route path="/" element={<p>Catálogo disponível</p>} />
       <Route path="/admin" element={<p>Painel master disponível</p>} />
       <Route path="/parceiro" element={<p>Agenda disponível</p>} />
+      <Route path="/meus-agendamentos" element={<p>Agendamentos do cliente disponíveis</p>} />
     </Routes></AppAccessGate>
   </MemoryRouter>,
 );
@@ -45,13 +46,13 @@ describe("Bloqueio geral do app", () => {
       state.user = user;
       renderGate("/parceiro");
       expect(screen.queryByText("Agenda disponível")).toBeNull();
-      expect(screen.getByText("App temporariamente indisponível")).toBeTruthy();
+      expect(screen.getByText("Acesso ao painel suspenso")).toBeTruthy();
     },
   );
 
   it("preserva acesso do master ao painel para reativação", () => {
     state.data = { enabled: false, can_manage: true };
-    renderGate();
+    renderGate("/admin");
     expect(screen.getByText("Painel master disponível")).toBeTruthy();
   });
 
@@ -66,14 +67,33 @@ describe("Bloqueio geral do app", () => {
     const view = renderGate("/parceiro");
     expect(screen.getByText("Agenda disponível")).toBeTruthy();
     state.data.enabled = false;
-    view.rerender(<MemoryRouter><AppAccessGate><p>Agenda disponível</p></AppAccessGate></MemoryRouter>);
+    view.rerender(<MemoryRouter initialEntries={["/parceiro"]}><AppAccessGate><p>Agenda disponível</p></AppAccessGate></MemoryRouter>);
     expect(screen.queryByText("Agenda disponível")).toBeNull();
   });
 
   it("não libera acesso se a verificação falhar", () => {
     state.isError = true;
+    renderGate("/admin");
+    expect(screen.queryByText("Painel master disponível")).toBeNull();
+  });
+
+  it("mantém site público online com painéis bloqueados", () => {
+    state.data.enabled = false;
     renderGate();
-    expect(screen.queryByText("Catálogo disponível")).toBeNull();
+    expect(screen.getByText("Catálogo disponível")).toBeTruthy();
+  });
+
+  it("mantém agendamentos do cliente disponíveis com painéis bloqueados", () => {
+    state.data.enabled = false;
+    state.user = { id: "cliente" };
+    renderGate("/meus-agendamentos");
+    expect(screen.getByText("Agendamentos do cliente disponíveis")).toBeTruthy();
+  });
+
+  it("não interrompe site público quando a consulta de bloqueio falha", () => {
+    state.isError = true;
+    renderGate();
+    expect(screen.getByText("Catálogo disponível")).toBeTruthy();
   });
 
   it("não oferece controle a outros admins", () => {
@@ -84,7 +104,7 @@ describe("Bloqueio geral do app", () => {
   it("só desabilita após confirmação do master", async () => {
     state.data.can_manage = true;
     render(<AdminAppAccess />);
-    fireEvent.click(screen.getByRole("button", { name: "Desabilitar app para todos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bloquear acesso da equipe" }));
     expect(state.setEnabled).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirmar" })); });
     expect(state.setEnabled).toHaveBeenCalledWith(false);
@@ -93,7 +113,7 @@ describe("Bloqueio geral do app", () => {
   it("master pode reativar pelo mesmo controle", async () => {
     state.data = { enabled: false, can_manage: true };
     render(<AdminAppAccess />);
-    fireEvent.click(screen.getByRole("button", { name: "Reativar app para todos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reativar acesso da equipe" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirmar" })); });
     expect(state.setEnabled).toHaveBeenCalledWith(true);
   });
