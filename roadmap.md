@@ -1,3 +1,4 @@
+- [ ] Separar Conversas WhatsApp por instância, sem remover histórico; excluir mensagens somente por confirmação manual, mostrar fotos/telefones do Evolution e listar apenas contatos com mensagens.
 - [ ] Conferir troca de senha com a conta real de Walliston: sessão externa indisponível; não alterada a senha real.
 - [x] Adicionar troca segura de senha na própria conta de Walliston: sete testes aprovados e fluxo simulado conferido em computador/celular.
 - [x] Verificar exclusividade da Auditoria para Walliston: menu e tela restritos, políticas SELECT/DELETE conferidas no banco; nenhum acesso ampliado.
