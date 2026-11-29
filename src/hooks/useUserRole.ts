@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const useUserRole = () => {
   const { user, loading: authLoading } = useAuth();
+  const userId = user?.id;
   const [isAdmin, setIsAdmin] = useState(false);
   const [isPartner, setIsPartner] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -12,7 +13,7 @@ export const useUserRole = () => {
     if (authLoading) {
       return;
     }
-    if (!user) {
+    if (!userId) {
       setIsAdmin(false);
       setIsPartner(false);
       setLoading(false);
@@ -20,11 +21,13 @@ export const useUserRole = () => {
     }
 
     setLoading(true);
+    let cancelled = false;
     const checkRole = async () => {
       const { data } = await supabase
         .from("user_roles")
         .select("role")
-        .eq("user_id", user.id);
+        .eq("user_id", userId);
+      if (cancelled) return;
       
       const roles = data?.map((r: any) => r.role) || [];
       setIsAdmin(roles.includes("admin"));
@@ -33,7 +36,8 @@ export const useUserRole = () => {
     };
 
     checkRole();
-  }, [user, authLoading]);
+    return () => { cancelled = true; };
+  }, [userId, authLoading]);
 
   return { isAdmin, isPartner, loading };
 };

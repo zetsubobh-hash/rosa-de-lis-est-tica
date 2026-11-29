@@ -115,8 +115,7 @@ export default function AdminEvolutionConversations() {
           if (cancelled) return;
           saved += data.saved;
           if (data.warning) setSyncWarning(data.warning);
-          if (nextPage === 1 || !data.hasMore || nextPage % 5 === 0) setRefresh(r => r + 1);
-          if (!data.hasMore) { setSyncStatus(`Histórico salvo · ${saved} mensagens processadas`); setMessageRefresh(r => r + 1); break; }
+          if (!data.hasMore) { setSyncStatus(`Histórico salvo · ${saved} mensagens processadas`); setRefresh(r => r + 1); setMessageRefresh(r => r + 1); break; }
           if (data.nextPage <= nextPage) throw new Error("A importação não avançou. Tente atualizar novamente.");
           nextPage = data.nextPage;
         }
@@ -127,9 +126,10 @@ export default function AdminEvolutionConversations() {
     return () => { cancelled = true; };
   }, [syncRun]);
   useEffect(() => {
+    if (search === query) return;
     const timer = setTimeout(() => { setQuery(search); setPage(1); }, 350);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, query]);
   useEffect(() => {
     const timer = setTimeout(() => { setGlobalQuery(globalSearch.trim()); setGlobalPage(1); }, 350);
     return () => clearTimeout(timer);

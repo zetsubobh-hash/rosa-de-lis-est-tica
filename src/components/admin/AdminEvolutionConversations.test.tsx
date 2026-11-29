@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AdminEvolutionConversations from "./AdminEvolutionConversations";
 
@@ -7,6 +7,19 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invo
 afterEach(() => { cleanup(); invoke.mockReset(); });
 
 describe("Arquivos indisponíveis nas conversas", () => {
+  it("mantém a página 2 sem sincronizar automaticamente ou voltar após o atraso da busca", async () => {
+    invoke.mockImplementation(async (_name, { body }) => {
+      if (body.action !== "chats") throw new Error("Atualização automática inesperada");
+      return { data: { chats: [], pages: 3, total: 90, instance: "Teste" } };
+    });
+    render(<AdminEvolutionConversations />);
+    const next = screen.getByRole("button", { name: "Próxima" });
+    await waitFor(() => expect(next).toBeEnabled());
+    fireEvent.click(next);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("evolution-conversations", { body: { action: "chats", search: "", page: 2 } }));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+    expect(invoke.mock.calls.map(([, { body }]) => [body.action, body.page])).toEqual([["chats", 1], ["chats", 2]]);
+  });
   it("abre a imagem completa devolvida pelo armazenamento do Evolution", async () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3ioAAAAASUVORK5CYII=";
     invoke.mockImplementation(async (_name, { body }) => {
