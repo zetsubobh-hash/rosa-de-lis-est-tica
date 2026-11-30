@@ -574,7 +574,7 @@ const AdminPromoBroadcast = () => {
       const profileMap = new Map(
         (profilesRes.data || []).map((p: { user_id: string; full_name: string; phone: string }) => [p.user_id, p])
       );
-      const instanceMap = new Map(
+      const instanceMap = new Map<string, { id: string; name: string; instance_name: string }>(
         (instancesRes.data || []).map((i: { id: string; name: string; instance_name: string }) => [i.id, i])
       );
 
