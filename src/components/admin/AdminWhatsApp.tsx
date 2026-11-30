@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, QrCode, Wifi, WifiOff, Save, RefreshCw, Loader2, Power, PowerOff, Trash2, Bell, Mail, Ban, ChevronDown, ChevronUp, Info, ShieldCheck, CalendarClock, Send, Cake, Users, Check, Dices } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { isMasterAdmin } from "@/lib/internalNotices";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabaseUrl";
 import { useToast } from "@/hooks/use-toast";
 import { Switch } from "@/components/ui/switch";
@@ -157,6 +159,8 @@ const MESSAGE_TEMPLATES: MessageTemplate[] = [
 ];
 
 const AdminWhatsApp = () => {
+  const { user } = useAuth();
+  const canToggleIntegration = isMasterAdmin(user?.id);
   const { toast } = useToast();
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -235,6 +239,7 @@ const AdminWhatsApp = () => {
   const saveTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const updateField = (key: string, value: string) => {
+    if (key === "evolution_enabled" && !canToggleIntegration) return;
     setSettings((prev) => ({ ...prev, [key]: value }));
 
     // Debounce auto-save per key (500ms for text, instant for toggles)
@@ -261,6 +266,7 @@ const AdminWhatsApp = () => {
       const userId = session?.user?.id;
 
       for (const key of ALL_KEYS) {
+        if (key === "evolution_enabled" && !canToggleIntegration) continue;
         const value = settings[key] || "";
         await supabase
           .from("payment_settings")
@@ -578,9 +584,20 @@ const AdminWhatsApp = () => {
             <div>
               <p className="font-heading text-sm font-bold text-foreground">Integração {isEnabled ? "Ativada" : "Desativada"}</p>
               <p className="font-body text-xs text-muted-foreground">{isEnabled ? "Mensagens automáticas estão habilitadas" : "Ative para começar a disparar mensagens"}</p>
+              {!canToggleIntegration && (
+                <p className="font-body text-[11px] text-muted-foreground mt-1">Somente o administrador master Walliston pode alterar esta chave.</p>
+              )}
             </div>
           </div>
-          <Switch checked={isEnabled} onCheckedChange={(checked) => updateField("evolution_enabled", checked ? "true" : "false")} />
+          <Switch
+            aria-label="Integração WhatsApp ativada"
+            checked={isEnabled}
+            disabled={!canToggleIntegration}
+            onCheckedChange={(checked) => {
+              if (!canToggleIntegration) return;
+              updateField("evolution_enabled", checked ? "true" : "false");
+            }}
+          />
         </div>
       </motion.div>
 
