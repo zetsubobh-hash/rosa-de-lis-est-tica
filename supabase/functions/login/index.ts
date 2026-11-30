@@ -1,5 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { notifyMasterOfLogin } from "./loginNotice.ts";
+
+declare const EdgeRuntime: { waitUntil: (task: Promise<unknown>) => void };
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -75,13 +78,20 @@ serve(async (req) => {
     const { data: roles } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", profile.user_id);
     const userRole = roles?.some((r: any) => r.role === "admin") ? "admin" : roles?.some((r: any) => r.role === "partner") ? "partner" : "user";
     const { data: prof } = await supabaseAdmin.from("profiles").select("full_name").eq("user_id", profile.user_id).maybeSingle();
-    await supabaseAdmin.from("audit_logs").insert({
+    const { data: audit } = await supabaseAdmin.from("audit_logs").insert({
       user_id: profile.user_id,
       user_name: prof?.full_name || sanitizedUsername,
       user_role: userRole,
       action: "login",
       details: {},
-    });
+    }).select("id").maybeSingle();
+
+    // Independent of the master's browser/session; failure never blocks login.
+    const notice = notifyMasterOfLogin(supabaseAdmin, profile.user_id, userRole, audit?.id ?? crypto.randomUUID())
+      .then((status) => { if (status !== "not-target") console.log("staff-login notice:", status); })
+      .catch(() => { console.warn("staff-login notice: delivery unavailable"); });
+    if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(notice);
+    else await notice;
 
     return new Response(
       JSON.stringify({

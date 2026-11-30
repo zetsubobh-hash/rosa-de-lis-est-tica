@@ -1,0 +1,2 @@
+# Login notifications
+- Trigger staff login notices only after server password authentication, target immutable account IDs, and deliver to the validated master profile through Evolution with event deduplication; browser refresh and previews must never send notices.

@@ -1,3 +1,5 @@
+- [x] Avisar Walliston por WhatsApp a cada login autenticado da Jaqueline, mesmo fora do app; seis testes aprovados, função publicada e entradas inválidas recusadas.
+- [ ] Confirmar recebimento do aviso com login real da Jaqueline: credenciais/sessão externa indisponíveis; depende da conexão Evolution ativa.
 - [x] Permitir consultar a auditoria por data inicial/final, incluindo dias anteriores; testes de consulta aprovados. Conferência com Walliston conectado indisponível por autenticação externa.
 - [x] Ampliar Visão da Jaqueline para o painel administrativo real em modo somente leitura, exclusivo do master, preservando navegação e leituras; 16 testes passaram e navegação conferida em computador/celular com dados simulados.
 - [ ] Conferir a visão completa da Jaqueline com Walliston conectado: autenticação externa não disponibiliza sessão real neste ambiente.
