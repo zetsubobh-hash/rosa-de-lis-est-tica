@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+
 export const MASTER_ADMIN_ID = "4649913b-f48b-470e-b407-251803756157";
 export const NOTICE_TITLE_MAX = 120;
 export const NOTICE_MESSAGE_MAX = 2000;
@@ -63,6 +65,30 @@ export function filterPendingNotices(
 }
 
 const sessionKey = (userId: string) => `internal_notices_shown:${userId}`;
+
+// A preview models a new login, without consuming the recipient's session or reads.
+export function getNoticePreview(
+  viewerId: string | undefined,
+  recipientId: string,
+  notices: InternalNotice[],
+  readNoticeIds: ReadonlySet<string>,
+): InternalNotice[] {
+  if (!isMasterAdmin(viewerId) || !recipientId) return [];
+  const recipientNotices = notices
+    .filter((notice) => notice.recipient_user_id === recipientId)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return filterPendingNotices(recipientNotices, readNoticeIds, new Set());
+}
+
+export function showInternalNotice(notice: InternalNotice, acknowledge: () => void, preview = false) {
+  return toast(notice.title, {
+    id: `${preview ? "internal-notice-preview" : "internal-notice"}-${notice.id}`,
+    description: notice.message,
+    duration: Infinity,
+    action: { label: "Ciente", onClick: acknowledge },
+    onDismiss: acknowledge,
+  });
+}
 
 export function getSessionShownIds(userId: string): Set<string> {
   try {

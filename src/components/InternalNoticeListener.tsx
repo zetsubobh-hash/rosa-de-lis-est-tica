@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -7,6 +6,7 @@ import {
   filterPendingNotices,
   getSessionShownIds,
   markSessionShown,
+  showInternalNotice,
   type InternalNotice,
 } from "@/lib/internalNotices";
 
@@ -64,16 +64,7 @@ export default function InternalNoticeListener() {
             .then(() => {});
         };
 
-        toast(notice.title, {
-          id: `internal-notice-${notice.id}`,
-          description: notice.message,
-          duration: Infinity,
-          action: {
-            label: "Ciente",
-            onClick: acknowledge,
-          },
-          onDismiss: acknowledge,
-        });
+        showInternalNotice(notice, acknowledge);
       }
     };
 

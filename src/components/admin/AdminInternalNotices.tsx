@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Bell, Eye, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { isMasterAdmin, NOTICE_MESSAGE_MAX, NOTICE_TITLE_MAX, validateNoticeInput, type InternalNotice, type NoticeFrequency } from "@/lib/internalNotices";
+import { getNoticePreview, isMasterAdmin, NOTICE_MESSAGE_MAX, NOTICE_TITLE_MAX, showInternalNotice, validateNoticeInput, type InternalNotice, type NoticeFrequency } from "@/lib/internalNotices";
 
 interface RecipientProfile {
   user_id: string;
@@ -36,6 +36,16 @@ export default function AdminInternalNotices() {
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<InternalNotice | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewRecipientId, setPreviewRecipientId] = useState("");
+  const jaquelineOptions = staffOptions.filter((p) => p.roleLabel === "Admin" &&
+    /\bjaqueline\b/i.test(p.full_name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  const selectedPreviewId = previewRecipientId || (jaquelineOptions.length === 1 ? jaquelineOptions[0].user_id : "");
+  const previewNotices = getNoticePreview(user?.id, selectedPreviewId, notices, new Set(Object.keys(readMap)));
+
+  useEffect(() => {
+    return () => { notices.forEach((notice) => toast.dismiss(`internal-notice-preview-${notice.id}`)); };
+  }, [notices, previewOpen, selectedPreviewId]);
 
   const loadNotices = useCallback(async () => {
     if (!master) return;
@@ -155,8 +165,33 @@ export default function AdminInternalNotices() {
           <h2 className="text-lg font-heading font-semibold flex items-center gap-2"><Bell className="w-5 h-5 text-primary" />Avisos internos</h2>
           <p className="text-sm text-muted-foreground">Envie avisos personalizados exibidos ao destinatário após o login. Gerenciamento exclusivo do administrador master.</p>
         </div>
-        <Button onClick={openCreate} className="gap-2 w-full sm:w-auto"><Plus className="w-4 h-4" />Novo aviso</Button>
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <Button variant="outline" disabled={loading} onClick={() => setPreviewOpen((open) => !open)} className="gap-2 w-full sm:w-auto"><Eye className="w-4 h-4" />Visão da Jaqueline</Button>
+          <Button onClick={openCreate} className="gap-2 w-full sm:w-auto"><Plus className="w-4 h-4" />Novo aviso</Button>
+        </div>
       </header>
+
+      {previewOpen && (
+        <section aria-label="Visão da Jaqueline" className="space-y-4 border-y border-border py-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-semibold">Visão da Jaqueline · prévia</h3>
+            <Button variant="ghost" size="icon" aria-label="Fechar prévia" onClick={() => setPreviewOpen(false)}><X className="w-4 h-4" /></Button>
+          </div>
+          {jaquelineOptions.length > 1 && (
+            <Select value={selectedPreviewId} onValueChange={setPreviewRecipientId}>
+              <SelectTrigger aria-label="Conta da Jaqueline"><SelectValue placeholder="Selecione a conta da Jaqueline" /></SelectTrigger>
+              <SelectContent className="z-[9999]">{jaquelineOptions.map((p) => <SelectItem key={p.user_id} value={p.user_id}>{p.full_name}{p.username ? ` (@${p.username})` : ""}</SelectItem>)}</SelectContent>
+            </Select>
+          )}
+          {!selectedPreviewId ? <p className="text-sm text-muted-foreground">{jaquelineOptions.length ? "Selecione a conta para visualizar os avisos." : "Nenhuma administradora chamada Jaqueline foi encontrada."}</p> : (
+            <>
+              <p className="text-sm text-muted-foreground">{profiles[selectedPreviewId]?.full_name} · {previewNotices.length} {previewNotices.length === 1 ? "aviso no próximo login" : "avisos no próximo login"}</p>
+              <Button disabled={!previewNotices.length} className="gap-2" onClick={() => previewNotices.forEach((notice) => showInternalNotice(notice, () => {}, true))}><Eye className="w-4 h-4" />Reproduzir avisos</Button>
+              {!previewNotices.length && <p className="text-sm text-muted-foreground">Nenhum aviso pendente para o próximo acesso.</p>}
+            </>
+          )}
+        </section>
+      )}
 
       {formOpen && (
         <form onSubmit={handleSave} className="border border-border rounded-lg p-4 space-y-4 bg-card">

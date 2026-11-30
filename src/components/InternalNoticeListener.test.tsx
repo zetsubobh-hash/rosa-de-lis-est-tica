@@ -1,7 +1,8 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import InternalNoticeListener from "./InternalNoticeListener";
 import AdminInternalNotices from "./admin/AdminInternalNotices";
+import { MASTER_ADMIN_ID } from "@/lib/internalNotices";
 
 const authState = vi.hoisted(() => ({ user: null as { id: string } | null, loading: false }));
 const toastFn = vi.hoisted(() => vi.fn());
@@ -10,13 +11,14 @@ const noticesResult = vi.hoisted(() => ({ data: [] as any[], error: null }));
 const readsResult = vi.hoisted(() => ({ data: [] as any[], error: null }));
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => authState }));
-vi.mock("sonner", () => ({ toast: Object.assign(toastFn, { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(toastFn, { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => {
       if (table === "internal_notices") {
         return {
           select: () => ({
+            order: async () => noticesResult,
             eq: () => ({
               eq: () => ({
                 order: async () => noticesResult,
@@ -27,10 +29,12 @@ vi.mock("@/integrations/supabase/client", () => ({
       }
       if (table === "internal_notice_reads") {
         return {
-          select: () => ({ eq: async () => readsResult }),
+          select: () => ({ ...readsResult, eq: async () => readsResult }),
           insert: insertRead,
         };
       }
+      if (table === "user_roles") return { select: () => ({ in: async () => ({ data: [{ user_id: "user-jaq", role: "admin" }] }) }) };
+      if (table === "profiles") return { select: () => ({ in: async () => ({ data: [{ user_id: "user-jaq", full_name: "Jaqueline", username: "jaqueline" }] }) }) };
       return { select: () => ({ in: async () => ({ data: [], error: null }) }) };
     },
   },
@@ -47,6 +51,26 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("Exibição e restrição dos Avisos internos", () => {
+  it("master reproduz somente avisos pendentes da Jaqueline sem gravar leitura ao confirmar", async () => {
+    authState.user = { id: MASTER_ADMIN_ID };
+    noticesResult.data = [
+      { id: "jaq-new", recipient_user_id: "user-jaq", title: "Informativo", message: "Aviso importante", is_active: true, frequency: "once", created_at: "2026-11-30T12:00:00Z" },
+      { id: "jaq-read", recipient_user_id: "user-jaq", is_active: true, frequency: "once", created_at: "2026-11-30T12:00:00Z" },
+      { id: "other", recipient_user_id: "other-admin", is_active: true, frequency: "every_login", created_at: "2026-11-30T12:00:00Z" },
+    ];
+    readsResult.data = [{ notice_id: "jaq-read", dismissed_at: "2026-11-30T12:05:00Z" }];
+    render(<AdminInternalNotices />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Visão da Jaqueline" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Visão da Jaqueline" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reproduzir avisos" }));
+    expect(toastFn).toHaveBeenCalledTimes(1);
+    expect(toastFn.mock.calls[0][1].id).toBe("internal-notice-preview-jaq-new");
+    toastFn.mock.calls[0][1].action.onClick();
+    toastFn.mock.calls[0][1].onDismiss();
+    expect(insertRead).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("internal_notices_shown:user-jaq")).toBeNull();
+  });
+
   it("exibe aviso de exibição única ao destinatário e grava leitura ao confirmar", async () => {
     authState.user = { id: "user-jaq" };
     noticesResult.data = [

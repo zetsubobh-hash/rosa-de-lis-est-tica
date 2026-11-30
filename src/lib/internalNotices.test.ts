@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   filterPendingNotices,
+  getNoticePreview,
   isMasterAdmin,
   MASTER_ADMIN_ID,
   NOTICE_MESSAGE_MAX,
@@ -22,6 +23,28 @@ const baseNotice = (overrides: Partial<InternalNotice> = {}): InternalNotice => 
 });
 
 describe("Regras dos Avisos internos", () => {
+  it("prévia da Jaqueline só está disponível ao master e não inclui outros destinatários", () => {
+    const notices = [baseNotice({ recipient_user_id: "jaqueline" }), baseNotice({ id: "other", recipient_user_id: "outro-admin" })];
+    expect(getNoticePreview(MASTER_ADMIN_ID, "jaqueline", notices, new Set()).map((n) => n.id)).toEqual(["n-1"]);
+    expect(getNoticePreview("outro-admin", "jaqueline", notices, new Set())).toEqual([]);
+    expect(getNoticePreview("jaqueline", "jaqueline", notices, new Set())).toEqual([]);
+  });
+
+  it("prévia reproduz o próximo login sem modificar leituras nem sessão da Jaqueline", () => {
+    const notices = [
+      baseNotice({ id: "read", recipient_user_id: "jaqueline" }),
+      baseNotice({ id: "inactive", recipient_user_id: "jaqueline", is_active: false }),
+      baseNotice({ id: "repeat", recipient_user_id: "jaqueline", frequency: "every_login", created_at: "2026-11-30T13:00:00Z" }),
+      baseNotice({ id: "new", recipient_user_id: "jaqueline" }),
+    ];
+    const reads = new Set(["read", "repeat"]);
+    sessionStorage.setItem("internal_notices_shown:jaqueline", '["repeat"]');
+    expect(getNoticePreview(MASTER_ADMIN_ID, "jaqueline", notices, reads).map((n) => n.id)).toEqual(["new", "repeat"]);
+    expect([...reads]).toEqual(["read", "repeat"]);
+    expect(sessionStorage.getItem("internal_notices_shown:jaqueline")).toBe('["repeat"]');
+    expect(notices.map((n) => n.id)).toEqual(["read", "inactive", "repeat", "new"]);
+  });
+
   it("autoriza somente o administrador master", () => {
     expect(isMasterAdmin(MASTER_ADMIN_ID)).toBe(true);
     expect(isMasterAdmin("outro-admin")).toBe(false);
