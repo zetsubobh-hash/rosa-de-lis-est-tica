@@ -1573,6 +1573,17 @@ export type Database = {
           instance: string
         }[]
       }
+      list_whatsapp_instance_labels: {
+        Args: never
+        Returns: {
+          id: string
+          instance_name: string
+          is_active: boolean
+          msgs_per_cycle: number
+          name: string
+          sort_order: number
+        }[]
+      }
       log_audit: {
         Args: {
           _action: string
@@ -1585,6 +1596,10 @@ export type Database = {
       }
       normalize_client_search: { Args: { _value: string }; Returns: string }
       redeem_coupon: { Args: { p_code: string }; Returns: boolean }
+      request_evolution_archive_import: {
+        Args: { p_instance: string }
+        Returns: number
+      }
       reset_partner_financials: {
         Args: { _admin_id: string; _partner_id: string }
         Returns: Json
