@@ -96,17 +96,25 @@ export function providerMediaFailure(text: string): string {
 
 export async function readMedia(record: any, call: (body: object) => Promise<any>, diag?: string[]) {
   const request = mediaRequest(record);
-  const attempts = [request, { message: { key: record.key }, convertToMp4: request.convertToMp4 }];
-  // Database JSON and older Evolution releases may require native numeric byte maps
-  // rather than base64. Keep the normalized content and verified key on every retry.
-  attempts.push({ ...request, message: { ...request.message, message: messageContent(record.message) }, convertToMp4: false });
-  // A valid audio download must survive an unavailable ffmpeg/MP4 converter.
-  if (request.convertToMp4) attempts.push({ ...request, convertToMp4: false });
+  // Evolution turns byte objects into Uint8Array, but does not decode base64
+  // mediaKey strings. Canonical numeric maps work for base64, Buffer and array
+  // records alike; forwarding {type:"Buffer",data:[...]} corrupts the key.
+  const byteFields = new Set(["mediaKey", "fileSha256", "fileEncSha256", "jpegThumbnail", "streamingSidecar"]);
+  const nativeMessage = JSON.parse(JSON.stringify(request.message.message), (key, value) => {
+    if (!byteFields.has(key) || typeof value !== "string") return value;
+    try { return Object.fromEntries(Array.from(atob(value), (char, i) => [String(i), char.charCodeAt(0)])); }
+    catch { return value; }
+  });
+  const nativeRequest = { ...request, message: { ...request.message, message: nativeMessage }, convertToMp4: false };
+  // Original audio must not depend on ffmpeg. Key-only lookup lets Evolution
+  // retrieve its own current record and perform its WhatsApp re-upload fallback.
+  const attempts = [nativeRequest, { message: { key: record.key }, convertToMp4: false }];
+  if (request.convertToMp4) attempts.push({ ...nativeRequest, convertToMp4: true });
   for (const body of attempts) {
     try {
       const result = await call(body);
       const media = result?.data || result;
-      if (media?.base64) return media;
+      if (typeof media?.base64 === "string" && media.base64.trim()) return media;
     } catch (error) {
       if (error instanceof EvolutionRequestError) diag?.push(`decoder:${error.reason}`);
       if (!(error instanceof EvolutionRequestError) || ![400, 404, 410].includes(error.status)) throw error;

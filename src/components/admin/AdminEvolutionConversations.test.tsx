@@ -81,7 +81,7 @@ describe("Arquivos indisponíveis nas conversas", () => {
       throw new Error("Unexpected action");
     });
     render(<AdminEvolutionConversations />);
-    fireEvent.change(screen.getByRole("textbox", { name: "Buscar assunto em todas as conversas" }), { target: { value: "horário" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar assunto ou celular em todas as conversas" }), { target: { value: "horário" } });
     fireEvent.click(await screen.findByRole("button", { name: "Abrir conversa" }));
     await screen.findByText("Contexto completo");
     expect(screen.queryByRole("region", { name: "Resultados da busca geral" })).not.toBeInTheDocument();

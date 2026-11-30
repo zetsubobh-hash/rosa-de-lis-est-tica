@@ -15,11 +15,28 @@ describe("Imagens salvas no Evolution", () => {
   it("recupera áudio original quando o conversor MP4 do Evolution falha", async () => {
     const audio = { key: record.key, message: { audioMessage: { mimetype: "audio/ogg", mediaKey: "AQID" } } };
     const call = vi.fn().mockImplementation(async body => {
-      if (body.convertToMp4 || typeof body.message.message?.audioMessage?.mediaKey !== "string") throw new EvolutionRequestError(400);
+      if (body.convertToMp4 || typeof body.message.message?.audioMessage?.mediaKey !== "object") throw new EvolutionRequestError(400);
       return { base64: "T2dnUw==", mimetype: "audio/ogg" };
     });
     expect(await readMedia(audio, call)).toEqual({ base64: "T2dnUw==", mimetype: "audio/ogg" });
     expect(call).toHaveBeenLastCalledWith(expect.objectContaining({ convertToMp4: false }));
+  });
+
+  it.each(["AQID", [1, 2, 3], { type: "Buffer", data: [1, 2, 3] }, { 0: 1, 1: 2, 2: 3 }])("envia chaves de áudio como bytes nativos compatíveis com Evolution: %j", async mediaKey => {
+    const call = vi.fn().mockImplementation(async body => {
+      const key = body.message.message?.audioMessage?.mediaKey;
+      if (JSON.stringify(key) !== JSON.stringify({ 0: 1, 1: 2, 2: 3 })) throw new EvolutionRequestError(400);
+      return { base64: "T2dnUw==", mimetype: "audio/ogg" };
+    });
+    expect(await readMedia({ key: record.key, message: { audioMessage: { mediaKey } } }, call)).toMatchObject({ base64: "T2dnUw==" });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls[0][0].convertToMp4).toBe(false);
+  });
+
+  it("busca o áudio pelo registro atual do Evolution se a leitura com conteúdo falhar", async () => {
+    const call = vi.fn().mockRejectedValueOnce(new EvolutionRequestError(400)).mockResolvedValueOnce({ base64: "T2dnUw==", mimetype: "audio/ogg" });
+    expect(await readMedia({ key: record.key, message: { audioMessage: { mediaKey: "AQID" } } }, call)).toMatchObject({ mimetype: "audio/ogg" });
+    expect(call).toHaveBeenLastCalledWith({ message: { key: record.key }, convertToMp4: false });
   });
 
   it("usa a URL da mensagem vinculada ao S3 antes de renovar IDs incompatíveis", async () => {
@@ -183,6 +200,6 @@ describe("Imagens salvas no Evolution", () => {
     const fetchFile = vi.fn().mockResolvedValue(new Response(encrypted));
     const result = await downloadAndDecryptWhatsAppMedia(audioRecord, async () => ["157.240.1.54"], fetchFile);
     expect(result?.mimetype).toBe("audio/ogg");
-    expect(atob(result!.base64)).toBe("OggS\x00\x02sample-opus-audio-payload");
+    expect(atob(result?.base64 || "")).toBe("OggS\x00\x02sample-opus-audio-payload");
   });
 });

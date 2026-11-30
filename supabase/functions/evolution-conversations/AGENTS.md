@@ -2,3 +2,4 @@
 - Preserve archived content and tombstones across imports; only explicit confirmed manual deletion may hide a single message, never revoke it in Evolution.
 - List chats through the active-message view and resolve profiles only for returned conversation JIDs; contact-only directory entries must never become chats.
 - Trust canonical phone JIDs or freshly verified phone fields, never numeric message/database IDs; lazy profile loading prevents importing entire contact directories.
+- Send decoder byte fields as canonical numeric maps and try original audio before conversion; Evolution decodes objects, not base64 media keys, and ffmpeg must not block playback.
