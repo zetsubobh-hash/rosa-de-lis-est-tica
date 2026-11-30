@@ -584,9 +584,6 @@ const AdminWhatsApp = () => {
             <div>
               <p className="font-heading text-sm font-bold text-foreground">Integração {isEnabled ? "Ativada" : "Desativada"}</p>
               <p className="font-body text-xs text-muted-foreground">{isEnabled ? "Mensagens automáticas estão habilitadas" : "Ative para começar a disparar mensagens"}</p>
-              {!canToggleIntegration && (
-                <p className="font-body text-[11px] text-muted-foreground mt-1">Somente o administrador master Walliston pode alterar esta chave.</p>
-              )}
             </div>
           </div>
           <Switch
