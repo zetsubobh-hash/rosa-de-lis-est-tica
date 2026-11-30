@@ -523,6 +523,45 @@ export type Database = {
         }
         Relationships: []
       }
+      internal_notices: {
+        Row: {
+          created_at: string
+          created_by: string
+          dismissed_at: string | null
+          frequency: string
+          id: string
+          is_active: boolean
+          message: string
+          recipient_user_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          dismissed_at?: string | null
+          frequency?: string
+          id?: string
+          is_active?: boolean
+          message: string
+          recipient_user_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          dismissed_at?: string | null
+          frequency?: string
+          id?: string
+          is_active?: boolean
+          message?: string
+          recipient_user_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       page_views: {
         Row: {
           created_at: string
@@ -1411,6 +1450,10 @@ export type Database = {
       clean_client_name_prefixes: { Args: never; Returns: Json }
       cleanup_old_audit_logs: { Args: never; Returns: number }
       cleanup_stale_pending_appointments: { Args: never; Returns: undefined }
+      dismiss_internal_notice: {
+        Args: { p_notice_id: string }
+        Returns: boolean
+      }
       fold_search_text: { Args: { value: string }; Returns: string }
       get_agenda_client_labels: {
         Args: { _user_ids: string[] }
