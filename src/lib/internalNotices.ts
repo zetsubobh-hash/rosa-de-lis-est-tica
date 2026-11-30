@@ -85,6 +85,7 @@ export function showInternalNotice(notice: InternalNotice, acknowledge: () => vo
     id: `${preview ? "internal-notice-preview" : "internal-notice"}-${notice.id}`,
     description: notice.message,
     duration: Infinity,
+    closeButton: true,
     action: { label: "Ciente", onClick: acknowledge },
     onDismiss: acknowledge,
   });

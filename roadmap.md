@@ -1,3 +1,4 @@
+- [x] Guardar aviso de entrada da Jaqueline quando WhatsApp estiver indisponível e mostrar ao Walliston no próximo acesso, com fechamento manual; vinte testes aprovados. Login real indisponível pela autenticação externa.
 - [x] Avisar Walliston por WhatsApp a cada login autenticado da Jaqueline, mesmo fora do app; seis testes aprovados, função publicada e entradas inválidas recusadas.
 - [ ] Confirmar recebimento do aviso com login real da Jaqueline: credenciais/sessão externa indisponíveis; depende da conexão Evolution ativa.
 - [x] Permitir consultar a auditoria por data inicial/final, incluindo dias anteriores; testes de consulta aprovados. Conferência com Walliston conectado indisponível por autenticação externa.

@@ -107,4 +107,25 @@ describe("Exibição e restrição dos Avisos internos", () => {
     render(<AdminInternalNotices />);
     expect(screen.getByRole("alert")).toHaveTextContent("Área exclusiva do administrador master.");
   });
+  it("mantém o aviso do Walliston aberto e registra leitura somente quando ele fecha", async () => {
+    authState.user = { id: MASTER_ADMIN_ID };
+    noticesResult.data = [{ id: "login-notice", recipient_user_id: MASTER_ADMIN_ID, title: "Jaqueline entrou no app", message: "Entrada registrada", frequency: "once", is_active: true }];
+    render(<InternalNoticeListener />);
+    await waitFor(() => expect(toastFn).toHaveBeenCalledTimes(1));
+    expect(insertRead).not.toHaveBeenCalled();
+    const options = toastFn.mock.calls[0][1];
+    expect(options.duration).toBe(Infinity);
+    expect(options.closeButton).toBe(true);
+    options.onDismiss();
+    expect(insertRead).toHaveBeenCalledWith({ notice_id: "login-notice", user_id: MASTER_ADMIN_ID });
+  });
+  it("não volta a exibir um aviso fechado no próximo login do master", async () => {
+    authState.user = { id: MASTER_ADMIN_ID };
+    noticesResult.data = [{ id: "login-notice", recipient_user_id: MASTER_ADMIN_ID, title: "Jaqueline entrou no app", message: "Entrada registrada", frequency: "once", is_active: true }];
+    readsResult.data = [{ notice_id: "login-notice" }];
+    render(<InternalNoticeListener />);
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(toastFn).not.toHaveBeenCalled();
+  });
 });
