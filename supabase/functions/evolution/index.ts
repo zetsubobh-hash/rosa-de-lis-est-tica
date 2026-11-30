@@ -1,11 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { archiveSourceKey, kickArchiveImport } from "../_shared/archiveImport.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -201,6 +198,7 @@ serve(async (req) => {
         console.error("Evolution check_status error:", res.status);
         return json({ error: data?.message || "Erro ao verificar status" }, res.status);
       }
+      kickArchiveImport(supabaseUrl, serviceRoleKey, archiveSourceKey(baseUrl, instanceName));
       return json(data);
     }
 

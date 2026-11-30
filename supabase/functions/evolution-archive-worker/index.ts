@@ -5,6 +5,7 @@ import { archiveSourceKey, importArchivePages } from "../_shared/archiveImport.t
 
 const schema = z.object({ instance: z.string().min(1).max(500).optional() });
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+declare const EdgeRuntime: { waitUntil: (task: Promise<unknown>) => void };
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Método não permitido" }, 405);
@@ -19,7 +20,7 @@ Deno.serve(async req => {
   }
   const input = schema.safeParse(await req.json().catch(() => null));
   if (!input.success) return json({ error: "Solicitação inválida" }, 400);
-  try {
+  const run = async () => { try {
     const [{ data: rows, error: rowsError }, { data: settings, error: settingsError }] = await Promise.all([
       db.from("evolution_instances").select("api_url,api_key,instance_name,is_active"),
       db.from("payment_settings").select("key,value").in("key", ["evolution_enabled", "evolution_api_url", "evolution_api_key", "evolution_instance_name"]),
@@ -77,9 +78,16 @@ Deno.serve(async req => {
           .eq("instance", instance).eq("lock_token", job.lock_token);
       }
     }
+    await db.rpc("stop_evolution_archive_retry_if_drained");
     return json({ processed: results.length });
   } catch {
     console.warn("Evolution automatic archive import unavailable");
     return json({ error: "Importação temporariamente indisponível" }, 503);
+  } };
+  const task = run();
+  if (typeof EdgeRuntime !== "undefined") {
+    EdgeRuntime.waitUntil(task);
+    return json({ queued: true }, 202);
   }
+  return await task;
 });

@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { isArchiveServiceRequest } from "../_shared/archiveImport.ts";
 import { conversationRequestSchema } from "./requestSchema.ts";
 import { listArchivedImages, searchArchivedMessages } from "./archiveSearch.ts";
 import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage } from "./archiveManagement.ts";
@@ -21,12 +22,15 @@ Deno.serve(async (req) => {
     if (!url || !anon || !service) return json({ error: "Serviço indisponível" }, 503);
     const auth = req.headers.get("Authorization");
     if (!auth?.startsWith("Bearer ")) return json({ error: "Entre novamente" }, 401);
-    const { data: { user }, error: authError } = await createClient(url, anon).auth.getUser(auth.slice(7));
-    if (authError || !user) return json({ error: "Entre novamente" }, 401);
     const db = createClient(url, service);
-    const { data: roles, error: roleError } = await db.from("user_roles").select("role").eq("user_id", user.id);
-    if (roleError || !canReadConversations(user.id, (roles || []).map(r => r.role))) {
-      return json({ error: "Área exclusiva do administrador Walliston" }, 403);
+    const serviceCaller = auth.slice(7) === service;
+    if (!serviceCaller) {
+      const { data: { user }, error: authError } = await createClient(url, anon).auth.getUser(auth.slice(7));
+      if (authError || !user) return json({ error: "Entre novamente" }, 401);
+      const { data: roles, error: roleError } = await db.from("user_roles").select("role").eq("user_id", user.id);
+      if (roleError || !canReadConversations(user.id, (roles || []).map(r => r.role))) {
+        return json({ error: "Área exclusiva do administrador Walliston" }, 403);
+      }
     }
     const parsed = conversationRequestSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
@@ -36,6 +40,7 @@ Deno.serve(async (req) => {
       return json({ error: `Solicitação inválida: confira ${fields.join(", ")}. Atualize a página e tente novamente.` }, 400);
     }
     const input = parsed.data;
+    if (serviceCaller && !isArchiveServiceRequest(auth.slice(7), service, input.action)) return json({ error: "Ação não autorizada" }, 403);
     const { data: settings, error: configError } = await db.from("payment_settings").select("key,value")
       .in("key", ["evolution_api_url", "evolution_api_key", "evolution_instance_name"]);
     if (configError) return json({ error: "Não foi possível ler a conexão" }, 503);
