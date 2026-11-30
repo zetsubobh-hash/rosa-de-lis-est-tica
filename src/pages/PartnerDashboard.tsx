@@ -21,6 +21,7 @@ import NewClientInlineForm from "@/components/admin/NewClientInlineForm";
 import WelcomeRoulette from "@/components/WelcomeRoulette";
 import { fetchAllPages } from "@/lib/agendaClients";
 import { loadSharedPartnerAgenda, loadAgendaLabels } from "@/lib/sharedPartnerAgenda";
+import { logAudit } from "@/lib/auditLog";
 
 interface SessionInfo {
   date: string;
@@ -354,6 +355,16 @@ const PartnerDashboard = () => {
     setCancelReasonText("");
   };
 
+  const openClientRecord = (userId: string, name: string) => {
+    logAudit({ action: "open_client_record", details: { cliente: name, cliente_id: userId } });
+    setHistoryClient({ userId, name });
+  };
+
+  const openClientAnamnesis = (userId: string, name: string) => {
+    logAudit({ action: "open_anamnesis", details: { cliente: name, cliente_id: userId } });
+    setAnamnesisClient({ userId, name });
+  };
+
   /* ── Agenda management (when canManageAgenda is true) ── */
   const [dragConfirm, setDragConfirm] = useState<{
     appointmentId: string;
@@ -410,6 +421,17 @@ const PartnerDashboard = () => {
       return;
     }
     toast.success(`Remarcado para ${newTime} ✅`);
+    logAudit({
+      action: "reschedule_appointment",
+      details: {
+        appointment_id: appointmentId,
+        cliente: apt.profile?.full_name || "Cliente",
+        servico: apt.service_title,
+        data: apt.appointment_date,
+        horario_anterior: apt.appointment_time,
+        novo_horario: newTime,
+      },
+    });
     setAppointments((prev) =>
       prev.map((a) => a.id === appointmentId ? { ...a, appointment_time: newTime, notes: updatedNotes } : a)
     );
@@ -424,6 +446,7 @@ const PartnerDashboard = () => {
 
   const handleCancelAppointment = async (id: string) => {
     if (!permissions.can_cancel) return;
+    const removed = appointments.find((a) => a.id === id);
     const { error } = await supabase.from("appointments").delete().eq("id", id);
     if (error) {
       toast.error("Erro ao cancelar agendamento.");
@@ -431,6 +454,17 @@ const PartnerDashboard = () => {
     }
     setAppointments((prev) => prev.filter((a) => a.id !== id));
     toast.success("Agendamento cancelado ✅");
+    logAudit({
+      action: "cancel_appointment",
+      details: {
+        appointment_id: id,
+        cliente: removed?.profile?.full_name || "Cliente",
+        servico: removed?.service_title || "—",
+        data: removed?.appointment_date || "—",
+        horario: removed?.appointment_time || "—",
+        motivo: "excluído da agenda pelo parceiro",
+      },
+    });
   };
 
   const handleConfirmDecision = async () => {
@@ -499,6 +533,17 @@ const PartnerDashboard = () => {
       }
 
       toast.success(completed ? "✅ Sessão marcada como realizada!" : "❌ Sessão marcada como não realizada.");
+      logAudit({
+        action: completed ? "complete_appointment" : "cancel_appointment",
+        details: {
+          appointment_id: apt.id,
+          cliente: apt.profile?.full_name || "Cliente",
+          servico: apt.service_title,
+          data: apt.appointment_date,
+          horario: apt.appointment_time,
+          ...(completed ? {} : { motivo: notesPayload.cancel_reason }),
+        },
+      });
       setDecisionModal(null);
     } catch (err: any) {
       toast.error("Erro ao atualizar: " + err.message);
@@ -581,7 +626,7 @@ const PartnerDashboard = () => {
             {apt.profile && partnerId && (
               <div className="flex gap-1 shrink-0">
                 <button
-                  onClick={() => setHistoryClient({ userId: apt.user_id, name: apt.profile?.full_name || "Cliente" })}
+                  onClick={() => openClientRecord(apt.user_id, apt.profile?.full_name || "Cliente")}
                   className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium text-muted-foreground hover:bg-muted transition-colors border border-border"
                   title="Ficha Completa"
                 >
@@ -589,7 +634,7 @@ const PartnerDashboard = () => {
                   <span className="hidden sm:inline">Ficha</span>
                 </button>
                 <button
-                  onClick={() => setAnamnesisClient({ userId: apt.user_id, name: apt.profile?.full_name || "Cliente" })}
+                  onClick={() => openClientAnamnesis(apt.user_id, apt.profile?.full_name || "Cliente")}
                   className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium text-primary hover:bg-primary/10 transition-colors border border-primary/20"
                   title="Ficha de Anamnese"
                 >
@@ -837,7 +882,10 @@ const PartnerDashboard = () => {
           {tabs.map((tab) => (
             <button
               key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => {
+                setActiveTab(tab.key);
+                logAudit({ action: "navigate_tab", details: { tab: tab.key, area: "parceiro" } });
+              }}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg font-body text-xs font-medium transition-all ${
                 activeTab === tab.key
                   ? "bg-card shadow-sm text-foreground"
@@ -918,8 +966,8 @@ const PartnerDashboard = () => {
                   if (!apt.notes) return false;
                   try { return !!JSON.parse(apt.notes).rescheduled; } catch { return false; }
                 }}
-                onAnamnesis={partnerId ? (userId, name) => setAnamnesisClient({ userId, name }) : undefined}
-                onHistory={(userId, name) => setHistoryClient({ userId, name })}
+                onAnamnesis={partnerId ? (userId, name) => openClientAnamnesis(userId, name) : undefined}
+                onHistory={(userId, name) => openClientRecord(userId, name)}
                 onScheduleSession={(params) => setScheduleModal(params)}
                 onComplete={(apt) => {
                   const fullApt = appointments.find(a => a.id === apt.id);
@@ -1039,7 +1087,7 @@ const PartnerDashboard = () => {
                           {plan.profile && partnerId && (
                             <div className="flex gap-1 shrink-0">
                               <button
-                                onClick={() => setHistoryClient({ userId: plan.user_id, name: plan.profile?.full_name || "Cliente" })}
+                                onClick={() => openClientRecord(plan.user_id, plan.profile?.full_name || "Cliente")}
                                 className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium text-muted-foreground hover:bg-muted transition-colors border border-border"
                                 title="Ficha Completa"
                               >
@@ -1047,7 +1095,7 @@ const PartnerDashboard = () => {
                                 <span className="hidden sm:inline">Ficha</span>
                               </button>
                               <button
-                                onClick={() => setAnamnesisClient({ userId: plan.user_id, name: plan.profile?.full_name || "Cliente" })}
+                                onClick={() => openClientAnamnesis(plan.user_id, plan.profile?.full_name || "Cliente")}
                                 className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium text-primary hover:bg-primary/10 transition-colors border border-primary/20"
                                 title="Ficha de Anamnese"
                               >
@@ -1209,7 +1257,19 @@ const PartnerDashboard = () => {
       <SessionScheduleModal
         open={!!scheduleModal}
         onClose={() => setScheduleModal(null)}
-        onScheduled={() => { setScheduleModal(null); window.location.reload(); }}
+        onScheduled={() => {
+          logAudit({
+            action: "create_appointment",
+            details: {
+              origem: "plano de sessões",
+              plano_id: scheduleModal.planId,
+              sessao: scheduleModal.sessionNumber,
+              servico: scheduleModal.serviceTitle,
+            },
+          });
+          setScheduleModal(null);
+          window.location.reload();
+        }}
         planId={scheduleModal.planId}
         sessionNumber={scheduleModal.sessionNumber}
         serviceSlug={scheduleModal.serviceSlug}
@@ -1295,6 +1355,14 @@ const PartnerDashboard = () => {
       onProfileCreated={(client) => setAllProfiles((prev) => [client, ...prev])}
       onClose={() => setQuickBook(null)}
       onBooked={() => {
+        logAudit({
+          action: "create_appointment",
+          details: {
+            origem: "agenda rápida do parceiro",
+            data: selectedAgendaDate,
+            horario: quickBook?.time || "—",
+          },
+        });
         // Trigger re-fetch via navigate trick or just reload partner data
         if (partnerId) {
           // Re-fetch appointments for this partner

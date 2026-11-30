@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Search, Shield, LogIn, LogOut, ShoppingBag, CalendarCheck, Users, Settings, RefreshCw, Trash2, Timer } from "lucide-react";
+import { Search, Shield, LogIn, LogOut, ShoppingBag, CalendarCheck, Users, Settings, RefreshCw, Trash2, Timer, ClipboardList, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -30,8 +30,11 @@ const ACTION_LABELS: Record<string, string> = {
   navigate_tab: "Navegação",
   create_appointment: "Criou Agendamento",
   update_appointment: "Atualizou Agendamento",
+  reschedule_appointment: "Remarcou Agendamento",
   cancel_appointment: "Cancelou Agendamento",
   complete_appointment: "Finalizou Atendimento",
+  open_client_record: "Abriu Ficha do Cliente",
+  open_anamnesis: "Abriu Anamnese",
   create_partner: "Criou Parceiro",
   update_partner: "Atualizou Parceiro",
   delete_user: "Excluiu Usuário",
@@ -59,6 +62,9 @@ const ACTION_ICONS: Record<string, typeof Shield> = {
   counter_sale: ShoppingBag,
   create_appointment: CalendarCheck,
   update_appointment: CalendarCheck,
+  reschedule_appointment: CalendarCheck,
+  open_client_record: ClipboardList,
+  open_anamnesis: FileText,
   delete_user: Users,
   update_site_settings: Settings,
 };
