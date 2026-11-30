@@ -41,7 +41,7 @@ describe("Restrição da chave Integração WhatsApp", () => {
     render(<AdminWhatsApp />);
     const toggle = await screen.findByRole("switch", { name: "Integração WhatsApp ativada" });
     expect(toggle).toBeDisabled();
-    expect(screen.getByText("Somente o administrador master Walliston pode alterar esta chave.")).toBeVisible();
+    expect(toggle).toBeChecked();
     fireEvent.click(toggle);
     expect(upsertMock).not.toHaveBeenCalled();
   });

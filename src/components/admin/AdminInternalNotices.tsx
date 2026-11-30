@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { getNoticePreview, isMasterAdmin, NOTICE_MESSAGE_MAX, NOTICE_TITLE_MAX, showInternalNotice, validateNoticeInput, type InternalNotice, type NoticeFrequency } from "@/lib/internalNotices";
+import AdminStaffPreview from "@/components/admin/AdminStaffPreview";
 
 interface RecipientProfile {
   user_id: string;
@@ -37,6 +38,7 @@ export default function AdminInternalNotices() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<InternalNotice | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [appPreviewOpen, setAppPreviewOpen] = useState(false);
   const [previewRecipientId, setPreviewRecipientId] = useState("");
   const jaquelineOptions = staffOptions.filter((p) => p.roleLabel === "Admin" &&
     /\bjaqueline\b/i.test(p.full_name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
@@ -186,12 +188,17 @@ export default function AdminInternalNotices() {
           {!selectedPreviewId ? <p className="text-sm text-muted-foreground">{jaquelineOptions.length ? "Selecione a conta para visualizar os avisos." : "Nenhuma administradora chamada Jaqueline foi encontrada."}</p> : (
             <>
               <p className="text-sm text-muted-foreground">{profiles[selectedPreviewId]?.full_name} · {previewNotices.length} {previewNotices.length === 1 ? "aviso no próximo login" : "avisos no próximo login"}</p>
-              <Button disabled={!previewNotices.length} className="gap-2" onClick={() => previewNotices.forEach((notice) => showInternalNotice(notice, () => {}, true))}><Eye className="w-4 h-4" />Reproduzir avisos</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button className="gap-2" onClick={() => setAppPreviewOpen(true)}><Eye className="w-4 h-4" />Abrir painel da Jaqueline</Button>
+                <Button variant="outline" disabled={!previewNotices.length} className="gap-2" onClick={() => previewNotices.forEach((notice) => showInternalNotice(notice, () => {}, true))}><Bell className="w-4 h-4" />Reproduzir avisos</Button>
+              </div>
               {!previewNotices.length && <p className="text-sm text-muted-foreground">Nenhum aviso pendente para o próximo acesso.</p>}
             </>
           )}
         </section>
       )}
+
+      {appPreviewOpen && selectedPreviewId && <AdminStaffPreview userId={selectedPreviewId} name={profiles[selectedPreviewId]?.full_name || "Jaqueline"} notices={previewNotices} onClose={() => setAppPreviewOpen(false)} />}
 
       {formOpen && (
         <form onSubmit={handleSave} className="border border-border rounded-lg p-4 space-y-4 bg-card">

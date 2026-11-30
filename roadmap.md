@@ -1,3 +1,5 @@
+- [x] Ampliar Visão da Jaqueline para o painel administrativo real em modo somente leitura, exclusivo do master, preservando navegação e leituras; 16 testes passaram e navegação conferida em computador/celular com dados simulados.
+- [ ] Conferir a visão completa da Jaqueline com Walliston conectado: autenticação externa não disponibiliza sessão real neste ambiente.
 - [ ] Corrigir recuperação e reprodução de áudio das conversas; verificar a mensagem que falhou e preservar todo o histórico.
 - [x] Corrigir busca por celular completo/parcial nas conversas e busca geral, ignorando pontuação e diferenças do nono dígito no Evolution; 39 testes passaram, consultas reais encontraram resultados, função publicada e fluxo simulado conferido em computador/celular. Conferência com Walliston conectado indisponível pela autenticação externa.
 - [x] Adicionar lista de mensagens excluídas e restauração individual exclusiva de Walliston, preservando conteúdo e instância; 32 testes passaram, funções publicadas e botão conferido com mensagem simulada em computador/celular, sem alterar mensagens reais.

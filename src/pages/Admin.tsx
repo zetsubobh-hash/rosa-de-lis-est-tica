@@ -44,7 +44,7 @@ type Tab = "dashboard" | "agenda" | "cash" | "counter-sales" | "clients" | "serv
 
 const MASTER_ADMIN_ID = "4649913b-f48b-470e-b407-251803756157";
 
-const Admin = () => {
+const Admin = ({ previewMode = false }: { previewMode?: boolean }) => {
   const { user, signOut } = useAuth();
   const { logoWhite: logo } = useBrandingLogos();
   const { isAdmin, loading: roleLoading } = useUserRole();
@@ -53,6 +53,7 @@ const Admin = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const validTabs = ["dashboard","agenda","cash","counter-sales","clients","services","pricing","payments","branding","users","partners","partner-view","client-view","whatsapp","client-plans","history","install-app","site-settings","audit-log","debug-monitor","welcome-roulette","roulette-prizes","roulette-tickets","roulette-clients","promo-broadcast","import-export","system-health","whatsapp-conversations","internal-notices"];
   const [activeTab, setActiveTab] = useState<Tab>(() => {
+    if (previewMode) return "dashboard";
     const tabParam = searchParams.get("tab");
     if (tabParam && validTabs.includes(tabParam)) {
       return tabParam as Tab;
@@ -65,6 +66,7 @@ const Admin = () => {
     return "dashboard";
   });
   useEffect(() => {
+    if (previewMode) return;
     try { localStorage.setItem("admin_active_tab", activeTab); } catch { /* ignore */ }
     // Keep the current tab in the address so reloads stay on it
     try {
@@ -74,7 +76,7 @@ const Admin = () => {
         window.history.replaceState(window.history.state, "", url.toString());
       }
     } catch { /* ignore */ }
-  }, [activeTab]);
+  }, [activeTab, previewMode]);
   const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -86,6 +88,7 @@ const Admin = () => {
 
   // Sync tab from URL params (e.g. when navigating from Header "Parceiro" button)
   useEffect(() => {
+    if (previewMode) return;
     const tabParam = searchParams.get("tab");
     if (tabParam && tabParam !== activeTab && validTabs.includes(tabParam)) {
       setActiveTab(tabParam as Tab);
@@ -93,6 +96,7 @@ const Admin = () => {
   }, [searchParams]);
 
   useEffect(() => {
+    if (previewMode) return;
     const onOpen = (e: Event) => {
       const tab = (e as CustomEvent).detail;
       if (validTabs.includes(tab)) setActiveTab(tab as Tab);
@@ -107,7 +111,7 @@ const Admin = () => {
       setUsersUnlocked(false);
       setCashUnlocked(false);
       // Audit log navigation
-      import("@/lib/auditLog").then(({ logAudit }) => {
+      if (!previewMode) import("@/lib/auditLog").then(({ logAudit }) => {
         logAudit({ action: "navigate_tab", details: { tab } });
       }).catch(() => {});
     }
@@ -116,7 +120,7 @@ const Admin = () => {
   };
 
   useEffect(() => {
-    if (!roleLoading && (!user || !isAdmin)) {
+    if (!previewMode && !roleLoading && (!user || !isAdmin)) {
       navigate("/", { replace: true });
     }
   }, [user, isAdmin, roleLoading, navigate]);
@@ -187,9 +191,9 @@ const Admin = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-background md:flex">
+    <div className={`min-h-screen bg-background md:flex ${previewMode ? "pt-12" : ""}`}>
       {/* Mobile top bar */}
-      <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-gradient-to-r from-primary to-[hsl(var(--pink-dark))] px-4 py-3 flex items-center justify-between">
+      <div className={`md:hidden fixed ${previewMode ? "top-12" : "top-0"} left-0 right-0 z-50 bg-gradient-to-r from-primary to-[hsl(var(--pink-dark))] px-4 py-3 flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <img src={logo} alt="Rosa de Lis" className="h-8 w-auto" />
           {adminName && (
@@ -197,6 +201,7 @@ const Admin = () => {
           )}
         </div>
         <button
+          aria-label={mobileMenuOpen ? "Fechar menu" : "Abrir menu"}
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary-foreground/10 text-primary-foreground"
         >
@@ -219,7 +224,7 @@ const Admin = () => {
         initial={false}
         animate={{ x: mobileMenuOpen ? 0 : -280 }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="md:hidden fixed top-0 left-0 h-full w-[280px] bg-gradient-to-b from-primary via-primary to-[hsl(var(--pink-dark))] flex flex-col z-50 pt-16"
+        className={`md:hidden fixed ${previewMode ? "top-12 h-[calc(100dvh-3rem)]" : "top-0 h-full"} left-0 w-[280px] bg-gradient-to-b from-primary via-primary to-[hsl(var(--pink-dark))] flex flex-col z-50 pt-16`}
       >
         <nav className="flex-1 px-3 pt-4 space-y-1 overflow-y-auto">
           {tabs.map((tab) => (
@@ -237,7 +242,7 @@ const Admin = () => {
             </button>
           ))}
         </nav>
-        <div className="px-3 pb-6 space-y-1">
+        <div className="px-3 pb-6 space-y-1" {...(previewMode ? { inert: "" } : {})}>
           <MasterPasswordChange className="w-full justify-start text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" />
           <button
             onClick={() => navigate("/")}
@@ -257,7 +262,7 @@ const Admin = () => {
       </motion.aside>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex fixed top-0 left-0 h-full w-64 bg-gradient-to-b from-primary via-primary to-[hsl(var(--pink-dark))] flex-col z-50">
+      <aside className={`hidden md:flex fixed ${previewMode ? "top-12 h-[calc(100dvh-3rem)]" : "top-0 h-full"} left-0 w-64 bg-gradient-to-b from-primary via-primary to-[hsl(var(--pink-dark))] flex-col z-50`}>
         <div className="px-6 py-6 flex items-center gap-3">
           <img src={logo} alt="Rosa de Lis" className="h-10 w-auto" />
         </div>
@@ -298,7 +303,7 @@ const Admin = () => {
             </button>
           ))}
         </nav>
-        <div className="px-3 pb-6 space-y-1">
+        <div className="px-3 pb-6 space-y-1" {...(previewMode ? { inert: "" } : {})}>
           <MasterPasswordChange className="w-full justify-start text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" />
           <button
             onClick={() => navigate("/")}
@@ -319,7 +324,7 @@ const Admin = () => {
 
       {/* Main content */}
       <main className="flex-1 min-w-0 md:ml-64 md:w-[calc(100%-16rem)] pt-14 md:pt-0">
-        <div className="sticky top-14 md:top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-4 md:px-8 py-4">
+        <div className={`sticky ${previewMode ? "top-[6.5rem] md:top-12" : "top-14 md:top-0"} z-30 bg-background/80 backdrop-blur-md border-b border-border px-4 md:px-8 py-4`}>
           <motion.h1
             key={activeTab}
             initial={{ opacity: 0, x: -10 }}
@@ -330,7 +335,7 @@ const Admin = () => {
           </motion.h1>
         </div>
 
-        <div className="p-4 md:p-8">
+        <div className="p-4 md:p-8" {...(previewMode ? { inert: "" } : {})}>
           {activeTab === "dashboard" && <AdminDashboard />}
           {activeTab === "agenda" && <AdminAgenda />}
           {activeTab === "cash" && (

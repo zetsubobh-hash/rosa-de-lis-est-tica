@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, useRef, ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useRef, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { beginAdminPreview } from "@/lib/adminPreview";
+import { isMasterAdmin } from "@/lib/internalNotices";
 
 interface AuthContextType {
   session: Session | null;
@@ -17,6 +19,18 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const useAuth = () => useContext(AuthContext);
+
+// Visual identity only: credentials and server permissions are never impersonated.
+export const AdminPreviewProvider = ({ userId, children }: { userId: string; children: ReactNode }) => {
+  const actualAuth = useAuth();
+  const allowed = isMasterAdmin(actualAuth.user?.id);
+  useLayoutEffect(() => {
+    if (allowed) return beginAdminPreview();
+  }, [allowed]);
+  if (!allowed) return null;
+  const previewUser: User = { id: userId, app_metadata: {}, user_metadata: {}, aud: "authenticated", created_at: "" };
+  return <AuthContext.Provider value={{ user: previewUser, session: null, loading: false, signOut: async () => {} }}>{children}</AuthContext.Provider>;
+};
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
