@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Search, Shield, LogIn, LogOut, ShoppingBag, CalendarCheck, Users, Settings, RefreshCw, Trash2, Timer } from "lucide-react";
@@ -69,6 +69,9 @@ const AdminAuditLog = () => {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [actionFilter, setActionFilter] = useState("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const requestId = useRef(0);
   const [clearing, setClearing] = useState(false);
   const [autoCleanup, setAutoCleanup] = useState(false);
   const [cleanupHours, setCleanupHours] = useState("48");
@@ -143,6 +146,12 @@ const AdminAuditLog = () => {
   };
 
   const fetchLogs = async () => {
+    const currentRequest = ++requestId.current;
+    if (startDate && endDate && startDate > endDate) {
+      setLogs([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     let query = (supabase.from("audit_logs" as any).select("*") as any)
       .order("created_at", { ascending: false })
@@ -150,13 +159,21 @@ const AdminAuditLog = () => {
 
     if (roleFilter !== "all") query = query.eq("user_role", roleFilter);
     if (actionFilter !== "all") query = query.eq("action", actionFilter);
+    if (startDate) query = query.gte("created_at", new Date(`${startDate}T00:00:00`).toISOString());
+    if (endDate) {
+      const nextDay = new Date(`${endDate}T00:00:00`);
+      nextDay.setDate(nextDay.getDate() + 1);
+      query = query.lt("created_at", nextDay.toISOString());
+    }
 
-    const { data } = await query;
+    const { data, error } = await query;
+    if (currentRequest !== requestId.current) return;
+    if (error) toast.error("Não foi possível consultar a auditoria. Tente novamente.");
     setLogs((data as AuditEntry[]) || []);
     setLoading(false);
   };
 
-  useEffect(() => { fetchLogs(); }, [roleFilter, actionFilter]);
+  useEffect(() => { fetchLogs(); }, [roleFilter, actionFilter, startDate, endDate]);
 
   const filtered = logs.filter((l) =>
     !search || l.user_name.toLowerCase().includes(search.toLowerCase()) || l.action.toLowerCase().includes(search.toLowerCase())
@@ -164,7 +181,7 @@ const AdminAuditLog = () => {
 
   // Stats - total period
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  const todayLogs = filtered.filter(l => l.created_at.startsWith(todayStr));
+  const todayLogs = filtered.filter(l => format(new Date(l.created_at), "yyyy-MM-dd") === todayStr);
   const totalLogins = filtered.filter(l => l.action === "login").length;
   const uniqueUsers = new Set(filtered.map(l => l.user_id)).size;
 
@@ -237,6 +254,20 @@ const AdminAuditLog = () => {
           </div>
         </CardContent>
       </Card>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1 sm:flex-none">
+          <Label htmlFor="audit-start-date">Data inicial</Label>
+          <Input id="audit-start-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="mt-1 sm:w-44" />
+        </div>
+        <div className="min-w-0 flex-1 sm:flex-none">
+          <Label htmlFor="audit-end-date">Data final</Label>
+          <Input id="audit-end-date" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 sm:w-44" />
+        </div>
+        <Button variant="outline" onClick={() => { setStartDate(""); setEndDate(""); }} disabled={!startDate && !endDate}>Todas as datas</Button>
+      </div>
+      {startDate && endDate && startDate > endDate && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
+      {autoCleanup && <p className="text-sm text-muted-foreground">Registros já excluídos pela limpeza automática não estão disponíveis para consulta.</p>}
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">

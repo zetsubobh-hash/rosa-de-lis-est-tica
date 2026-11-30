@@ -1,3 +1,4 @@
+- [x] Permitir consultar a auditoria por data inicial/final, incluindo dias anteriores; testes de consulta aprovados. Conferência com Walliston conectado indisponível por autenticação externa.
 - [x] Ampliar Visão da Jaqueline para o painel administrativo real em modo somente leitura, exclusivo do master, preservando navegação e leituras; 16 testes passaram e navegação conferida em computador/celular com dados simulados.
 - [ ] Conferir a visão completa da Jaqueline com Walliston conectado: autenticação externa não disponibiliza sessão real neste ambiente.
 - [ ] Corrigir recuperação e reprodução de áudio das conversas; verificar a mensagem que falhou e preservar todo o histórico.
