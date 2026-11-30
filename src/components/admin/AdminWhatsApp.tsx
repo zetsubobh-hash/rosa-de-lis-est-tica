@@ -15,7 +15,9 @@ import ClientBirthdayPreview from "@/components/admin/ClientBirthdayPreview";
 import WhatsAppQRGenerator from "@/components/admin/WhatsAppQRGenerator";
 import WhatsAppBookingBot from "@/components/admin/WhatsAppBookingBot";
 
-const CONFIG_KEYS = ["evolution_api_url", "evolution_api_key", "evolution_instance_name", "evolution_enabled", "evolution_notifications_enabled"];
+const CONNECTION_NOTICE_KEY = "whatsapp_connection_notice";
+const DEFAULT_CONNECTION_NOTICE = "Para conectar seu WhatsApp, leia o QR Code em Dispositivos conectados. A conexão permanece ativa até ser desconectada pelo administrador master.";
+const CONFIG_KEYS = ["evolution_api_url", "evolution_api_key", "evolution_instance_name", "evolution_enabled", "evolution_notifications_enabled", CONNECTION_NOTICE_KEY];
 
 const MSG_KEYS = [
   "whatsapp_msg_confirmation_enabled", "whatsapp_msg_confirmation_text",
@@ -223,6 +225,7 @@ const AdminWhatsApp = () => {
         .in("key", ALL_KEYS.filter(key => canToggleIntegration || !isPrivateWhatsAppSetting(key)));
       const map: Record<string, string> = {};
       data?.forEach((r: any) => { map[r.key] = r.value; });
+      map[CONNECTION_NOTICE_KEY] ??= DEFAULT_CONNECTION_NOTICE;
       // Apply default templates for empty fields
       for (const [key, defaultVal] of Object.entries(DEFAULT_TEMPLATES)) {
         if (!map[key]) map[key] = defaultVal;
@@ -243,9 +246,10 @@ const AdminWhatsApp = () => {
   const saveTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const updateField = (key: string, value: string) => {
-    if (key === "evolution_enabled" && !canToggleIntegration) return;
+    if ((key === "evolution_enabled" || key === CONNECTION_NOTICE_KEY) && !canToggleIntegration) return;
     if (isPrivateWhatsAppSetting(key) && !canToggleIntegration) return;
     setSettings((prev) => ({ ...prev, [key]: value }));
+    if (key === CONNECTION_NOTICE_KEY) return;
 
     // Debounce auto-save per key (500ms for text, instant for toggles)
     const isToggle = key.includes("_enabled") || key === "birthday_gift_type";
@@ -271,7 +275,7 @@ const AdminWhatsApp = () => {
       const userId = session?.user?.id;
 
       for (const key of ALL_KEYS) {
-        if (key === "evolution_enabled" && !canToggleIntegration) continue;
+        if ((key === "evolution_enabled" || key === CONNECTION_NOTICE_KEY) && !canToggleIntegration) continue;
         if (isPrivateWhatsAppSetting(key) && !canToggleIntegration) continue;
         const value = settings[key] || "";
         await supabase
@@ -284,6 +288,24 @@ const AdminWhatsApp = () => {
       toast({ title: "Erro ao salvar", variant: "destructive" });
     }
     setSaving(false);
+  };
+
+  const handleSaveConnectionNotice = async () => {
+    if (!canToggleIntegration) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.from("payment_settings").upsert({
+        key: CONNECTION_NOTICE_KEY,
+        value: settings[CONNECTION_NOTICE_KEY] ?? DEFAULT_CONNECTION_NOTICE,
+        updated_by: user?.id,
+      }, { onConflict: "key" });
+      if (error) throw error;
+      toast({ title: "Aviso salvo!" });
+    } catch {
+      toast({ title: "Não foi possível salvar o aviso", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const extractQrValue = (data: any) =>
@@ -1128,7 +1150,24 @@ const AdminWhatsApp = () => {
           Conexão WhatsApp
         </h3>
 
-        <p className="font-body text-xs text-muted-foreground">Para conectar seu WhatsApp, leia o QR Code em Dispositivos conectados. A conexão permanece ativa até ser desconectada pelo administrador master.</p>
+        {canToggleIntegration ? (
+          <div className="space-y-2">
+            <label htmlFor="whatsapp-connection-notice" className="font-body text-xs text-muted-foreground">Aviso de conexão</label>
+            <textarea
+              id="whatsapp-connection-notice"
+              value={settings[CONNECTION_NOTICE_KEY] ?? DEFAULT_CONNECTION_NOTICE}
+              onChange={(event) => updateField(CONNECTION_NOTICE_KEY, event.target.value)}
+              rows={3}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 font-body text-sm text-foreground resize-y"
+            />
+            <Button onClick={handleSaveConnectionNotice} disabled={saving} variant="outline" className="gap-2">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              Salvar aviso
+            </Button>
+          </div>
+        ) : (
+          <p className="font-body text-xs text-muted-foreground whitespace-pre-wrap break-words">{settings[CONNECTION_NOTICE_KEY] ?? DEFAULT_CONNECTION_NOTICE}</p>
+        )}
 
         {canToggleIntegration && connectionStatus && (
           <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-body ${connectionStatus === "open" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>

@@ -1,3 +1,4 @@
+- [x] Permitir edição manual do aviso de conexão por Walliston com Salvar aviso; outros admins somente leem. Doze testes passaram, políticas restritivas conferidas e guia Lis publicado; sessão real indisponível.
 - [x] Liberar QR Code da instância configurada para Jaqueline, sem acesso à API, status ou desconexão; treze testes passaram e funções publicadas. Leitura real do QR pelo celular não conferida: sessão externa indisponível.
 - [x] Restringir configuração da API e consulta de status ao master, incluindo instâncias nas campanhas; aviso interno fiel ao funcionamento, sem desconxão automática. Cinquenta testes passaram e permissões de Jaqueline/Walliston conferidas em transação sem modificar dados reais.
 - [x] Iniciar importação de todas as páginas ao ativar/conectar instâncias, com fila em segundo plano, retomada, trava por instância e encerramento das tentativas ao concluir; funções publicadas e histórico/paginação preservados.

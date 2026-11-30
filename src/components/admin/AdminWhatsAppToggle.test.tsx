@@ -44,6 +44,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Restrição da chave Integração WhatsApp", () => {
+  it("Walliston salva manualmente o aviso sem alterar a conexão", async () => {
+    authState.user = { id: MASTER_ADMIN_ID };
+    render(<AdminWhatsApp />);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Aviso de conexão" }), { target: { value: "Consulte a equipe antes de conectar." } });
+    expect(upsertMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar aviso" }));
+    await waitFor(() => expect(upsertMock).toHaveBeenCalledWith({ key: "whatsapp_connection_notice", value: "Consulte a equipe antes de conectar.", updated_by: MASTER_ADMIN_ID }, { onConflict: "key" }));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("Jaqueline não pode gravar o aviso pelo salvamento geral", async () => {
+    authState.user = { id: "bf3d1422-298f-421e-a0e7-55a63e18c6ce" };
+    render(<AdminWhatsApp />);
+    await screen.findByRole("button", { name: "Gerar QR Code" });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar todas/i }));
+    await waitFor(() => expect(upsertMock).toHaveBeenCalled());
+    expect(upsertMock.mock.calls.some(call => call[0]?.key === "whatsapp_connection_notice")).toBe(false);
+  });
   it("Jaqueline solicita o QR da instância configurada sem criar ou desconectar", async () => {
     authState.user = { id: "bf3d1422-298f-421e-a0e7-55a63e18c6ce" };
     render(<AdminWhatsApp />);
