@@ -2,6 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { listArchivedImages, searchArchivedMessages } from "../../supabase/functions/evolution-conversations/archiveSearch";
 
 describe("Busca geral de conversas", () => {
+  it("a busca geral também localiza conversas pelo celular parcial, sem exigir o número no texto da mensagem", async () => {
+    const query: any = { select: vi.fn(), eq: vi.fn(), or: vi.fn(), order: vi.fn(), range: vi.fn().mockResolvedValue({ data: [{ jid: "553195882521@s.whatsapp.net", name: "Cliente", last_message: { id: "1", text: "Olá" } }], count: 1 }) };
+    for (const key of ["select", "eq", "or", "order"]) query[key].mockReturnValue(query);
+    const db = { from: vi.fn().mockReturnValue(query) };
+    const result = await searchArchivedMessages(db, "Rosa de Lis", "2521", 1);
+    expect(db.from).toHaveBeenCalledWith("evolution_active_conversations");
+    expect(query.eq).toHaveBeenCalledWith("instance", "Rosa de Lis");
+    expect(query.or).toHaveBeenCalledWith("phone.ilike.%2521%");
+    expect(result).toMatchObject({ mode: "phone", total: 1, results: [{ chat: { phone: "553195882521" }, message: { text: "Olá" } }] });
+  });
   it("busca todas as conversas da instância antes de paginar e identifica cada contato", async () => {
     const messages = [{ jid: "ana", content: { id: "1", text: "Horário de Ana" } }, { jid: "bia", content: { id: "2", text: "Horário de Bia" } }];
     const range = vi.fn().mockResolvedValue({ data: messages, count: 120, error: null });

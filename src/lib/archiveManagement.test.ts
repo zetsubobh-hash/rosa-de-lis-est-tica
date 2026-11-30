@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
-import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage } from "../../supabase/functions/evolution-conversations/archiveManagement";
+import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage, phoneSearchVariants } from "../../supabase/functions/evolution-conversations/archiveManagement";
 
 describe("Histórico Evolution separado e preservado", () => {
+  it("busca celular completo formatado e aceita o nono dígito ausente no Evolution", () => {
+    expect(phoneSearchVariants("+55 (31) 99588-2521")).toEqual(["5531995882521", "553195882521"]);
+    expect(phoneSearchVariants("(31) 99588-2521")).toEqual(["31995882521", "3195882521"]);
+  });
+  it("busca trecho do celular sem exigir DDI ou DDD", () => {
+    expect(phoneSearchVariants("2521")).toEqual(["2521"]);
+    expect(phoneSearchVariants("99588-2521")).toEqual(["995882521", "95882521"]);
+    expect(phoneSearchVariants("Ana 2")).toEqual([]);
+  });
+  it("filtra telefones reais antes da paginação sem buscar IDs de mensagens ou LIDs", async () => {
+    const query: any = { select: vi.fn(), eq: vi.fn(), or: vi.fn(), order: vi.fn(), range: vi.fn().mockResolvedValue({ data: [], count: 0 }) };
+    for (const key of ["select", "eq", "or", "order"]) query[key].mockReturnValue(query);
+    await listActiveChats({ from: () => query }, "Rosa de Lis", "(31) 99588-2521", 1);
+    expect(query.or).toHaveBeenCalledWith("phone.ilike.%31995882521%,phone.ilike.%3195882521%");
+    expect(query.or.mock.invocationCallOrder[0]).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+  });
   it("restaura apenas a mensagem excluída escolhida sem modificar seu conteúdo ou o Evolution", async () => {
     const query: any = { update: vi.fn(), eq: vi.fn(), not: vi.fn(), select: vi.fn().mockResolvedValue({ data: [{ message_id: "important" }] }) };
     for (const key of ["update", "eq", "not"]) query[key].mockReturnValue(query);

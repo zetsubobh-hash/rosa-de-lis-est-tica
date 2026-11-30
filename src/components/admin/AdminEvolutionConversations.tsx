@@ -112,6 +112,7 @@ export default function AdminEvolutionConversations() {
   const [globalPage, setGlobalPage] = useState(1);
   const [globalPages, setGlobalPages] = useState(1);
   const [globalTotal, setGlobalTotal] = useState(0);
+  const [globalMode, setGlobalMode] = useState("text");
   const [globalResults, setGlobalResults] = useState<{ chat: Chat; message: Message }[]>([]);
   const [globalLoading, setGlobalLoading] = useState(false);
   const [globalError, setGlobalError] = useState("");
@@ -193,8 +194,8 @@ export default function AdminEvolutionConversations() {
     setGlobalResults([]); setGlobalError(""); setGlobalTotal(0); setGlobalPages(1);
     if (!globalQuery) { setGlobalLoading(false); return; }
     setGlobalLoading(true);
-    request<{ results: { chat: Chat; message: Message }[]; total: number; pages: number }>({ action: "global_search", search: globalQuery, page: globalPage, ...(instanceKey ? { instance: instanceKey } : {}) })
-      .then(data => { if (!cancelled) { setGlobalResults(data.results); setGlobalTotal(data.total); setGlobalPages(data.pages); } })
+    request<{ results: { chat: Chat; message: Message }[]; total: number; pages: number; mode?: string }>({ action: "global_search", search: globalQuery, page: globalPage, ...(instanceKey ? { instance: instanceKey } : {}) })
+      .then(data => { if (!cancelled) { setGlobalResults(data.results); setGlobalTotal(data.total); setGlobalPages(data.pages); setGlobalMode(data.mode || "text"); } })
       .catch(e => { if (!cancelled) setGlobalError(e.message); })
       .finally(() => { if (!cancelled) setGlobalLoading(false); });
     return () => { cancelled = true; };
@@ -274,9 +275,9 @@ export default function AdminEvolutionConversations() {
     {syncError && <p role="alert" className="text-sm text-destructive">{syncError}</p>}
     {syncWarning && <p className="text-sm text-muted-foreground">{syncWarning}</p>}
     <EvolutionDeletedMessages key={instanceKey} instance={instanceKey} request={request} revision={refresh} onRestored={() => { setRefresh(r => r + 1); setMessageRefresh(r => r + 1); }} />
-    <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto em todas as conversas" placeholder="Buscar assunto em todas as conversas" value={globalSearch} onChange={e => setGlobalSearch(e.target.value.slice(0, 100))} className="pl-9 pr-10" />{globalSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca geral" onClick={() => { setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1); }} className="absolute right-1 top-1.5 h-7 w-7"><X className="w-4 h-4" /></Button>}</div>
+    <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto ou celular em todas as conversas" placeholder="Buscar assunto ou celular em todas as conversas" value={globalSearch} onChange={e => setGlobalSearch(e.target.value.slice(0, 100))} className="pl-9 pr-10" />{globalSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca geral" onClick={() => { setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1); }} className="absolute right-1 top-1.5 h-7 w-7"><X className="w-4 h-4" /></Button>}</div>
     {globalQuery && <section aria-label="Resultados da busca geral" className="space-y-3 border-y border-border py-3">
-      <h3 className="text-sm font-semibold">{globalLoading ? "Buscando em todas as conversas…" : `${globalTotal} mensagens encontradas com “${globalQuery}”`}</h3>
+      <h3 className="text-sm font-semibold">{globalLoading ? "Buscando em todas as conversas…" : `${globalTotal} ${globalMode === "phone" ? "conversas encontradas" : "mensagens encontradas"} com “${globalQuery}”`}</h3>
       {globalError && <p role="alert" className="text-sm text-destructive">{globalError}</p>}
       {!globalLoading && !globalError && globalResults.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma mensagem encontrada no histórico salvo.</p>}
       <div className="max-h-[60vh] overflow-y-auto divide-y divide-border">

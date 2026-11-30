@@ -1,8 +1,12 @@
 import { messageSearchPattern } from "./helpers.ts";
-import { archivedChat } from "./archiveManagement.ts";
+import { archivedChat, listActiveChats, phoneSearchVariants } from "./archiveManagement.ts";
 
 // Call only after the shared JWT/account/role authorization in index.ts.
 export async function searchArchivedMessages(db: any, instance: string, search: string, page: number) {
+  if (phoneSearchVariants(search).length) {
+    const result = await listActiveChats(db, instance, search, page);
+    return { results: result.chats.map(chat => ({ chat, message: chat.last })), total: result.total, pages: result.pages, mode: "phone" };
+  }
   const pattern = messageSearchPattern(search);
   if (!pattern) return { results: [], total: 0, pages: 1 };
   const { data, count, error } = await db.from("evolution_message_archive")

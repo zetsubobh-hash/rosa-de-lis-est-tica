@@ -6,11 +6,25 @@ export function archivedChat(row: any) {
     avatar_url: profilePictureFromRecord(row), unread: row.unread, last: row.last_message };
 }
 
+export function phoneSearchVariants(search: string): string[] {
+  if (!/^[+\d\s().-]+$/.test(search.trim())) return [];
+  const digits = search.replace(/\D/g, "");
+  if (!digits) return [];
+  const variants = new Set([digits]);
+  // Evolution may retain the older Brazilian eight-digit mobile number.
+  const mobileStart = digits.length === 9 ? 0 : digits.length === 11 ? 2 : digits.length === 13 && digits.startsWith("55") ? 4 : -1;
+  if (mobileStart >= 0 && digits[mobileStart] === "9") variants.add(digits.slice(0, mobileStart) + digits.slice(mobileStart + 1));
+  const oldMobileStart = digits.length === 8 ? 0 : digits.length === 10 ? 2 : digits.length === 12 && digits.startsWith("55") ? 4 : -1;
+  if (oldMobileStart >= 0 && /^[6-9]/.test(digits.slice(oldMobileStart))) variants.add(digits.slice(0, oldMobileStart) + "9" + digits.slice(oldMobileStart));
+  return [...variants];
+}
+
 export async function listActiveChats(db: any, instance: string, search: string, page: number) {
   let query = db.from("evolution_active_conversations").select("*", { count: "exact" }).eq("instance", instance);
   const term = search.trim().replace(/[%_*,().\\]/g, " ").trim();
-  const digits = search.replace(/\D/g, "");
-  if (term) query = query.or(`name.ilike.%${term}%,phone.ilike.%${digits || term}%`);
+  const phones = phoneSearchVariants(search);
+  if (phones.length) query = query.or(phones.map(digits => `phone.ilike.%${digits}%`).join(","));
+  else if (term) query = query.or(`name.ilike.%${term}%`);
   const { data, count, error } = await query.order("last_timestamp", { ascending: false }).order("jid")
     .range((page - 1) * 50, page * 50 - 1);
   if (error) throw new Error("Não foi possível abrir as conversas salvas");
