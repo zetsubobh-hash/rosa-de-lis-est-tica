@@ -31,6 +31,10 @@ Deno.serve(async req => {
     };
     add(cfg.evolution_api_url, cfg.evolution_instance_name, cfg.evolution_api_key, cfg.evolution_enabled === "true");
     for (const row of rows || []) add(row.api_url, row.instance_name, row.api_key, row.is_active);
+    const { data: pendingJobs } = await db.from("evolution_archive_import_jobs").select("instance").neq("status", "complete");
+    for (const job of pendingJobs || []) {
+      if (!sources.has(job.instance)) await db.from("evolution_archive_import_jobs").update({ status: "complete", lock_until: null, lock_token: null }).eq("instance", job.instance);
+    }
     const selected = [...sources].filter(([key]) => !input.data.instance || key === input.data.instance);
     const results: string[] = [];
     for (const [instance, source] of selected) {
