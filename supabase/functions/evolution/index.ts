@@ -3,7 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { archiveSourceKey, kickArchiveImport } from "../_shared/archiveImport.ts";
-import { canManageWhatsAppApi } from "../_shared/whatsappApiAccess.ts";
+import { canManageWhatsAppApi, canConnectWhatsApp } from "../_shared/whatsappApiAccess.ts";
+import { requestConnectionQr } from "../_shared/whatsappConnect.ts";
 import { z } from "npm:zod@3";
 
 const json = (body: unknown, status = 200) =>
@@ -129,12 +130,12 @@ serve(async (req) => {
     if (!roleData) return json({ error: "Acesso negado" }, 403);
 
     const parsed = z.object({
-      action: z.enum(["save_settings", "create_instance", "get_qrcode", "check_status", "logout", "set_bot_webhook", "send_test"]),
+      action: z.enum(["save_settings", "create_instance", "get_qrcode", "connect_qrcode", "check_status", "logout", "set_bot_webhook", "send_test"]),
       phone: z.string().max(30).optional(), message: z.string().max(8000).optional(),
     }).safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: "Solicitação inválida" }, 400);
     const { action, phone, message } = parsed.data;
-    if (!["send_test", "save_settings"].includes(action) && !canManageWhatsAppApi(user.id, true)) {
+    if (action === "connect_qrcode" ? !canConnectWhatsApp(user.id, true) : !["send_test", "save_settings"].includes(action) && !canManageWhatsAppApi(user.id, true)) {
       return json({ error: "Você não tem permissão para configurar a API ou consultar o status." }, 403);
     }
     const config = await getConfig(supabase);
@@ -155,6 +156,12 @@ serve(async (req) => {
 
     const baseUrl = apiUrl.replace(/\/+$/, "");
     const headers = { apikey: apiKey, "Content-Type": "application/json" };
+
+    if (action === "connect_qrcode") {
+      const qr = await requestConnectionQr(baseUrl, instanceName, headers);
+      if (!qr.error) kickArchiveImport(supabase, archiveSourceKey(baseUrl, instanceName));
+      return json(qr, qr.error ? 400 : 200);
+    }
 
     // Create instance
     if (action === "create_instance") {

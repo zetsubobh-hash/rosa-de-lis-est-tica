@@ -36,13 +36,22 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ base64: "data:image/png;base64,aGVsbG8=" }), { headers: { "Content-Type": "application/json" } })));
   upsertMock.mockClear();
   toastMock.mockClear();
   selectedKeys.mockClear();
 });
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Restrição da chave Integração WhatsApp", () => {
+  it("Jaqueline solicita o QR da instância configurada sem criar ou desconectar", async () => {
+    authState.user = { id: "bf3d1422-298f-421e-a0e7-55a63e18c6ce" };
+    render(<AdminWhatsApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar QR Code" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/functions/v1/evolution"), expect.objectContaining({ body: JSON.stringify({ action: "connect_qrcode" }) })));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(upsertMock).not.toHaveBeenCalled();
+  });
   it("bloqueia a alteração da chave para administradores que não são Walliston master", async () => {
     authState.user = { id: "outro-admin-id" };
     render(<AdminWhatsApp />);

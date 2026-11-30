@@ -1,3 +1,3 @@
 # Shared WhatsApp helpers
 - Share non-secret policy constants and paginated import logic across functions; keep elevated credentials inside each function and use the existing verified scheduler token for internal import callbacks, never a service-role caller token.
-- API configuration and connection/status operations require the master account plus the server-verified admin role; other admins may receive only credential-free instance labels for existing sending workflows.
+- API configuration, status and disconnect operations require the master account plus the server-verified admin role; the shared connect policy additionally permits the designated admin to request a sanitized QR for the configured instance without logout/create operations, so connecting does not expose credentials or reset active sessions.

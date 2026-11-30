@@ -4,7 +4,7 @@ import { MessageCircle, QrCode, Wifi, WifiOff, Save, RefreshCw, Loader2, Power, 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { isMasterAdmin } from "@/lib/internalNotices";
-import { isPrivateWhatsAppSetting } from "@/lib/whatsappApiAccess";
+import { isPrivateWhatsAppSetting, canConnectWhatsApp } from "@/lib/whatsappApiAccess";
 import { Button } from "@/components/ui/button";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabaseUrl";
 import { useToast } from "@/hooks/use-toast";
@@ -164,6 +164,7 @@ const MESSAGE_TEMPLATES: MessageTemplate[] = [
 const AdminWhatsApp = () => {
   const { user } = useAuth();
   const canToggleIntegration = isMasterAdmin(user?.id);
+  const canConnect = canConnectWhatsApp(user?.id, true);
   const { toast } = useToast();
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -309,7 +310,7 @@ const AdminWhatsApp = () => {
   };
 
   const callEvolution = async (action: string) => {
-    if (!["send_test", "save_settings"].includes(action) && !canToggleIntegration) throw new Error("Você não tem permissão para configurar a API ou consultar o status.");
+    if (action === "connect_qrcode" ? !canConnect : !["send_test", "save_settings"].includes(action) && !canToggleIntegration) throw new Error("Você não tem permissão para configurar a API ou consultar o status.");
     const { data: { session } } = await supabase.auth.getSession();
     const url = `${SUPABASE_URL}/functions/v1/evolution`;
     console.log("[Evolution] calling:", url, "action:", action);
@@ -337,15 +338,25 @@ const AdminWhatsApp = () => {
     try {
       // 1) Try to create — if the instance already exists, the edge function
       // restarts it and returns a fresh QR directly (reused: true).
-      let data: any = await callEvolution("create_instance");
+      let data: any = await callEvolution(canToggleIntegration ? "create_instance" : "connect_qrcode");
+      if (data?.alreadyConnected) {
+        toast({ title: "A instância já está conectada", description: "Não é necessário ler outro QR Code." });
+        setQrLoading(false);
+        return;
+      }
       let qrValue = extractQrValue(data);
 
       // If create didn't return a QR yet, poll /connect a few times.
       // Evolution API may need a moment to generate the QR after creation.
-      if (!qrValue) {
+      if (!qrValue && !data?.error) {
         for (let i = 0; i < 4; i++) {
           await new Promise((r) => setTimeout(r, 1200));
-          const qr = await callEvolution("get_qrcode");
+          const qr = await callEvolution(canToggleIntegration ? "get_qrcode" : "connect_qrcode");
+          if (qr?.alreadyConnected) {
+            toast({ title: "A instância já está conectada", description: "Não é necessário ler outro QR Code." });
+            setQrLoading(false);
+            return;
+          }
           const nextQrValue = extractQrValue(qr);
           if (nextQrValue) {
             data = qr;
@@ -366,7 +377,7 @@ const AdminWhatsApp = () => {
       } else {
         toast({
           title: "QR Code não disponível",
-          description: "A instância pode já estar conectada. Clique em 'Verificar status'.",
+          description: canToggleIntegration ? "A instância pode já estar conectada. Clique em 'Verificar status'." : "O QR Code ainda não ficou pronto. Aguarde alguns segundos e tente novamente.",
           variant: "destructive",
         });
       }
@@ -1126,7 +1137,7 @@ const AdminWhatsApp = () => {
           </div>
         )}
 
-        {canToggleIntegration && qrCode && (
+        {canConnect && qrCode && (
           <div className="flex flex-col items-center py-4">
             <div className="bg-white p-4 rounded-2xl shadow-sm">
               <img src={qrImageSrc(qrCode)} alt="QR Code WhatsApp" className="w-64 h-64" />
@@ -1137,16 +1148,16 @@ const AdminWhatsApp = () => {
           </div>
         )}
 
-        {canToggleIntegration && <div className="flex flex-col sm:flex-row gap-2">
+        {canConnect && <div className="flex flex-col sm:flex-row gap-2">
           <Button onClick={handleCreateAndConnect} disabled={qrLoading} className="flex-1 gap-2">
             {qrLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
             {qrLoading ? "Gerando..." : "Gerar QR Code"}
           </Button>
-          <Button onClick={handleCheckStatus} disabled={statusLoading} variant="outline" className="flex-1 gap-2">
+          {canToggleIntegration && <Button onClick={handleCheckStatus} disabled={statusLoading} variant="outline" className="flex-1 gap-2">
             {statusLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
             Verificar Status
-          </Button>
-          {connectionStatus === "open" && (
+          </Button>}
+          {canToggleIntegration && connectionStatus === "open" && (
             <Button onClick={handleLogout} variant="destructive" className="gap-2">
               <Trash2 className="w-4 h-4" />
               Desconectar
