@@ -16,13 +16,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { isMasterAdmin } from "@/lib/internalNotices";
 
 /* ───────── types ───────── */
 interface EvolutionInstance {
   id: string;
   name: string;
-  api_url: string;
-  api_key: string;
+  api_url?: string;
+  api_key?: string;
   instance_name: string;
   is_active: boolean;
   sort_order: number;
@@ -87,6 +89,8 @@ const DEFAULT_TEMPLATE =
 /* ───────── component ───────── */
 const AdminPromoBroadcast = () => {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const canManageApi = isMasterAdmin(user?.id);
 
   // ── instances state
   const [instances, setInstances] = useState<EvolutionInstance[]>([]);
@@ -237,7 +241,7 @@ const AdminPromoBroadcast = () => {
 
   /* ───────── fetch ───────── */
   const checkAllStatuses = useCallback(async (insts: EvolutionInstance[]) => {
-    if (insts.length === 0) return;
+    if (!canManageApi || insts.length === 0) return;
 
     await Promise.all(
       insts.map(async (inst) => {
@@ -250,10 +254,16 @@ const AdminPromoBroadcast = () => {
         }
       })
     );
-  }, [callInstanceAction]);
+  }, [callInstanceAction, canManageApi]);
 
   const fetchInstances = useCallback(async () => {
     setLoadingInstances(true);
+    if (!canManageApi) {
+      const { data, error } = await supabase.functions.invoke("evolution-instance", { body: { action: "list_labels" } });
+      setInstances(error ? [] : (data?.instances || []));
+      setLoadingInstances(false);
+      return;
+    }
 
     const { data: existingInstances, error: listError } = await supabase
       .from("evolution_instances")
@@ -309,7 +319,7 @@ const AdminPromoBroadcast = () => {
     setInstances(finalInstances);
     await checkAllStatuses(finalInstances);
     setLoadingInstances(false);
-  }, [checkAllStatuses]);
+  }, [checkAllStatuses, canManageApi]);
 
   const fetchCampaigns = useCallback(async () => {
     const { data } = await supabase
@@ -447,8 +457,8 @@ const AdminPromoBroadcast = () => {
     setEditingInstance(inst);
     setInstForm({
       name: inst.name,
-      api_url: inst.api_url,
-      api_key: inst.api_key,
+      api_url: inst.api_url || "",
+      api_key: inst.api_key || "",
       instance_name: inst.instance_name,
       msgs_per_cycle: inst.msgs_per_cycle,
     });
@@ -554,7 +564,7 @@ const AdminPromoBroadcast = () => {
           ? supabase.from("profiles").select("user_id, full_name, phone").in("user_id", userIds)
           : Promise.resolve({ data: [], error: null }),
         instanceIds.length > 0
-          ? supabase.from("evolution_instances").select("id, name, instance_name").in("id", instanceIds)
+          ? supabase.functions.invoke("evolution-instance", { body: { action: "list_labels" } }).then(({ data, error }) => ({ data: (data?.instances || []).filter((item: { id: string }) => instanceIds.includes(item.id)), error }))
           : Promise.resolve({ data: [], error: null }),
       ]);
 
@@ -682,7 +692,7 @@ const AdminPromoBroadcast = () => {
   return (
     <div className="space-y-8">
       {/* ─── INSTANCES SECTION ─── */}
-      <Card>
+      {canManageApi && <Card>
         <CardHeader className="cursor-pointer" onClick={() => setExpandedInstances(!expandedInstances)}>
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base md:text-lg">
@@ -834,7 +844,7 @@ const AdminPromoBroadcast = () => {
             </motion.div>
           )}
         </AnimatePresence>
-      </Card>
+      </Card>}
 
       {/* Test message is now per-campaign (see "Enviar teste" button in each campaign) */}
 
@@ -1139,7 +1149,7 @@ const AdminPromoBroadcast = () => {
       </Card>
 
       {/* ─── INSTANCE FORM DIALOG ─── */}
-      <Dialog open={instanceFormOpen} onOpenChange={setInstanceFormOpen}>
+      <Dialog open={canManageApi && instanceFormOpen} onOpenChange={setInstanceFormOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{editingInstance ? "Editar Instância" : "Nova Instância Evolution"}</DialogTitle>

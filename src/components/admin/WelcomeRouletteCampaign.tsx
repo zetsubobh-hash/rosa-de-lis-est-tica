@@ -46,11 +46,8 @@ const WelcomeRouletteCampaign = () => {
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase
-        .from("evolution_instances" as any)
-        .select("id, name, is_active")
-        .order("sort_order", { ascending: true });
-      const list = (data as any[]) || [];
+      const { data } = await supabase.functions.invoke("evolution-instance", { body: { action: "list_labels" } });
+      const list = (data?.instances as any[]) || [];
       setInstances(list);
       setTestInstanceId(list.find((i) => i.is_active)?.id || list[0]?.id || "");
     })();

@@ -1573,17 +1573,6 @@ export type Database = {
           instance: string
         }[]
       }
-      list_whatsapp_instance_labels: {
-        Args: never
-        Returns: {
-          id: string
-          instance_name: string
-          is_active: boolean
-          msgs_per_cycle: number
-          name: string
-          sort_order: number
-        }[]
-      }
       log_audit: {
         Args: {
           _action: string

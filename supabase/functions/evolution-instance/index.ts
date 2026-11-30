@@ -88,11 +88,18 @@ Deno.serve(async (req) => {
     if (!roleData) return json({ error: "Acesso negado" }, 403);
 
     const parsed = z.object({
-      action: z.enum(["create_instance", "get_qrcode", "check_status", "logout", "send_text"]),
-      instance_id: z.string().uuid(), phone: z.string().max(30).optional(), message: z.string().max(8000).optional(),
+      action: z.enum(["list_labels", "create_instance", "get_qrcode", "check_status", "logout", "send_text"]),
+      instance_id: z.string().uuid().optional(), phone: z.string().max(30).optional(), message: z.string().max(8000).optional(),
     }).safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: "Solicitação inválida" }, 400);
     const { action, instance_id, phone, message } = parsed.data;
+    if (action === "list_labels") {
+      const { data: instances, error } = await supabase.from("evolution_instances")
+        .select("id,name,instance_name,is_active,sort_order,msgs_per_cycle").order("sort_order");
+      if (error) return json({ error: "Não foi possível consultar as instâncias" }, 503);
+      return json({ instances: instances || [] });
+    }
+    if (!instance_id) return json({ error: "Selecione a instância" }, 400);
     if (action !== "send_text" && !canManageWhatsAppApi(user.id, true)) {
       return json({ error: "Você não tem permissão para configurar a API ou consultar o status." }, 403);
     }

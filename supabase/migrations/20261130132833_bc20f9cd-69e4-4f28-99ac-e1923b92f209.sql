@@ -1,0 +1,1 @@
+DROP FUNCTION public.list_whatsapp_instance_labels();

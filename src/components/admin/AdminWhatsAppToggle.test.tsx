@@ -6,6 +6,7 @@ import { MASTER_ADMIN_ID } from "@/lib/internalNotices";
 const authState = vi.hoisted(() => ({ user: null as { id: string } | null }));
 const upsertMock = vi.hoisted(() => vi.fn().mockResolvedValue({ error: null }));
 const toastMock = vi.hoisted(() => vi.fn());
+const selectedKeys = vi.hoisted(() => vi.fn());
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => authState }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: toastMock }) }));
@@ -20,7 +21,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       if (table === "payment_settings") {
         return {
           select: () => ({
-            in: async () => ({ data: [{ key: "evolution_enabled", value: "true" }], error: null }),
+            in: async (key: string, keys: string[]) => { selectedKeys(keys); return { data: [{ key: "evolution_enabled", value: "true" }], error: null }; },
           }),
           upsert: upsertMock,
         };
@@ -37,6 +38,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 beforeEach(() => {
   upsertMock.mockClear();
   toastMock.mockClear();
+  selectedKeys.mockClear();
 });
 afterEach(() => cleanup());
 
@@ -84,5 +86,21 @@ describe("Restrição da chave Integração WhatsApp", () => {
         { onConflict: "key" },
       ),
     );
+  });
+  it("não solicita chaves privadas nem oferece consulta de status para outro admin", async () => {
+    authState.user = { id: "bf3d1422-298f-421e-a0e7-55a63e18c6ce" };
+    render(<AdminWhatsApp />);
+    await screen.findByRole("switch", { name: "Integração WhatsApp ativada" });
+    const keys = selectedKeys.mock.calls[0]?.[0] || [];
+    expect(keys).not.toContain("evolution_api_key");
+    expect(keys).not.toContain("evolution_api_url");
+    expect(keys).not.toContain("evolution_instance_name");
+    expect(screen.queryByRole("button", { name: "Verificar Status" })).not.toBeInTheDocument();
+  });
+  it("permite ao master consultar o status e carregar as configurações privadas", async () => {
+    authState.user = { id: MASTER_ADMIN_ID };
+    render(<AdminWhatsApp />);
+    await screen.findByRole("button", { name: "Verificar Status" });
+    expect(selectedKeys.mock.calls[0]?.[0]).toContain("evolution_api_key");
   });
 });
