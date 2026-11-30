@@ -1,3 +1,4 @@
+- [ ] Restringir configuração da API e consulta de status ao master; manter conexão e mostrar aviso interno sem alegar desconexão automática inexistente.
 - [ ] Importar automaticamente todas as páginas do histórico ao conectar uma instância, em segundo plano e sem alterar a paginação das conversas.
 - [x] Guardar aviso de entrada da Jaqueline quando WhatsApp estiver indisponível e mostrar ao Walliston no próximo acesso, com fechamento manual; vinte testes aprovados. Login real indisponível pela autenticação externa.
 - [x] Avisar Walliston por WhatsApp a cada login autenticado da Jaqueline, mesmo fora do app; seis testes aprovados, função publicada e entradas inválidas recusadas.

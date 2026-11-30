@@ -4,6 +4,8 @@ import { MessageCircle, QrCode, Wifi, WifiOff, Save, RefreshCw, Loader2, Power, 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { isMasterAdmin } from "@/lib/internalNotices";
+import { isPrivateWhatsAppSetting } from "@/lib/whatsappApiAccess";
+import { Button } from "@/components/ui/button";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabaseUrl";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -217,7 +219,7 @@ const AdminWhatsApp = () => {
       const { data } = await supabase
         .from("payment_settings")
         .select("key, value")
-        .in("key", ALL_KEYS);
+        .in("key", ALL_KEYS.filter(key => canToggleIntegration || !isPrivateWhatsAppSetting(key)));
       const map: Record<string, string> = {};
       data?.forEach((r: any) => { map[r.key] = r.value; });
       // Apply default templates for empty fields
@@ -235,12 +237,13 @@ const AdminWhatsApp = () => {
       setLoading(false);
     };
     fetchData();
-  }, []);
+  }, [canToggleIntegration]);
 
   const saveTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const updateField = (key: string, value: string) => {
     if (key === "evolution_enabled" && !canToggleIntegration) return;
+    if (isPrivateWhatsAppSetting(key) && !canToggleIntegration) return;
     setSettings((prev) => ({ ...prev, [key]: value }));
 
     // Debounce auto-save per key (500ms for text, instant for toggles)
@@ -268,6 +271,7 @@ const AdminWhatsApp = () => {
 
       for (const key of ALL_KEYS) {
         if (key === "evolution_enabled" && !canToggleIntegration) continue;
+        if (isPrivateWhatsAppSetting(key) && !canToggleIntegration) continue;
         const value = settings[key] || "";
         await supabase
           .from("payment_settings")
@@ -305,6 +309,7 @@ const AdminWhatsApp = () => {
   };
 
   const callEvolution = async (action: string) => {
+    if (!["send_test", "save_settings"].includes(action) && !canToggleIntegration) throw new Error("Você não tem permissão para configurar a API ou consultar o status.");
     const { data: { session } } = await supabase.auth.getSession();
     const url = `${SUPABASE_URL}/functions/v1/evolution`;
     console.log("[Evolution] calling:", url, "action:", action);
@@ -1087,7 +1092,7 @@ const AdminWhatsApp = () => {
         </button>
       </motion.div>
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="bg-card rounded-2xl border border-border p-5 space-y-4">
+      {canToggleIntegration && <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="bg-card rounded-2xl border border-border p-5 space-y-4">
         <h3 className="font-heading text-sm font-bold text-foreground">Configuração da API</h3>
         <div className="space-y-3">
           <div>
@@ -1103,7 +1108,7 @@ const AdminWhatsApp = () => {
             <input type="text" value={settings.evolution_instance_name || ""} onChange={(e) => updateField("evolution_instance_name", e.target.value)} placeholder="rosa-de-lis" className="w-full h-10 rounded-xl border border-border bg-background px-4 font-body text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
           </div>
         </div>
-      </motion.div>
+      </motion.div>}
 
       {/* QR Code & Connection */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="bg-card rounded-2xl border border-border p-5 space-y-4">
@@ -1112,14 +1117,16 @@ const AdminWhatsApp = () => {
           Conexão WhatsApp
         </h3>
 
-        {connectionStatus && (
+        <p className="font-body text-xs text-muted-foreground">Para conectar seu WhatsApp, leia o QR Code em Dispositivos conectados. A conexão permanece ativa até ser desconectada pelo administrador master.</p>
+
+        {canToggleIntegration && connectionStatus && (
           <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-body ${connectionStatus === "open" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
             {connectionStatus === "open" ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
             {connectionStatus === "open" ? "Conectado ao WhatsApp" : `Status: ${connectionStatus}`}
           </div>
         )}
 
-        {qrCode && (
+        {canToggleIntegration && qrCode && (
           <div className="flex flex-col items-center py-4">
             <div className="bg-white p-4 rounded-2xl shadow-sm">
               <img src={qrImageSrc(qrCode)} alt="QR Code WhatsApp" className="w-64 h-64" />
@@ -1130,22 +1137,22 @@ const AdminWhatsApp = () => {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <button onClick={handleCreateAndConnect} disabled={qrLoading} className="flex-1 h-10 rounded-xl bg-emerald-600 text-white font-body text-sm font-semibold flex items-center justify-center gap-2 hover:bg-emerald-700 transition-colors disabled:opacity-50">
+        {canToggleIntegration && <div className="flex flex-col sm:flex-row gap-2">
+          <Button onClick={handleCreateAndConnect} disabled={qrLoading} className="flex-1 gap-2">
             {qrLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
             {qrLoading ? "Gerando..." : "Gerar QR Code"}
-          </button>
-          <button onClick={handleCheckStatus} disabled={statusLoading} className="flex-1 h-10 rounded-xl border border-border bg-background text-foreground font-body text-sm font-semibold flex items-center justify-center gap-2 hover:bg-muted transition-colors disabled:opacity-50">
+          </Button>
+          <Button onClick={handleCheckStatus} disabled={statusLoading} variant="outline" className="flex-1 gap-2">
             {statusLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
             Verificar Status
-          </button>
+          </Button>
           {connectionStatus === "open" && (
-            <button onClick={handleLogout} className="h-10 px-4 rounded-xl border border-destructive/30 text-destructive font-body text-sm font-semibold flex items-center justify-center gap-2 hover:bg-destructive/5 transition-colors">
+            <Button onClick={handleLogout} variant="destructive" className="gap-2">
               <Trash2 className="w-4 h-4" />
               Desconectar
-            </button>
+            </Button>
           )}
-        </div>
+        </div>}
       </motion.div>
 
       {/* Test Message */}

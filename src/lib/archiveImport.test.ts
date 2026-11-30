@@ -32,9 +32,8 @@ describe("Importação automática das instâncias", () => {
     expect(archiveSourceKey("https://provider.test", "Outra")).not.toBe(archiveSourceKey("https://provider.test", "Rosa de Lis"));
   });
   it("credencial de serviço permite apenas sincronização, nunca leitura ou exclusão", () => {
-    expect(isArchiveServiceRequest("test-service", "test-service", "sync")).toBe(true);
-    for (const action of ["chats", "messages", "media", "delete_message"]) expect(isArchiveServiceRequest("test-service", "test-service", action)).toBe(false);
-    expect(isArchiveServiceRequest("user-token", "test-service", "sync")).toBe(false);
-    expect(isArchiveServiceRequest("", "", "sync")).toBe(false);
+    expect(isArchiveServiceRequest(true, "sync")).toBe(true);
+    for (const action of ["chats", "messages", "media", "delete_message"]) expect(isArchiveServiceRequest(true, action)).toBe(false);
+    expect(isArchiveServiceRequest(false, "sync")).toBe(false);
   });
 });

@@ -21,10 +21,12 @@ Deno.serve(async (req) => {
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !anon || !service) return json({ error: "Serviço indisponível" }, 503);
     const auth = req.headers.get("Authorization");
-    if (!auth?.startsWith("Bearer ")) return json({ error: "Entre novamente" }, 401);
     const db = createClient(url, service);
-    const serviceCaller = auth.slice(7) === service;
+    const cronToken = req.headers.get("x-cron-secret");
+    const cronCheck = cronToken ? await db.rpc("verify_cron_secret", { _token: cronToken }) : { data: false, error: null };
+    const serviceCaller = !cronCheck.error && cronCheck.data === true;
     if (!serviceCaller) {
+      if (!auth?.startsWith("Bearer ")) return json({ error: "Entre novamente" }, 401);
       const { data: { user }, error: authError } = await createClient(url, anon).auth.getUser(auth.slice(7));
       if (authError || !user) return json({ error: "Entre novamente" }, 401);
       const { data: roles, error: roleError } = await db.from("user_roles").select("role").eq("user_id", user.id);
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
       return json({ error: `Solicitação inválida: confira ${fields.join(", ")}. Atualize a página e tente novamente.` }, 400);
     }
     const input = parsed.data;
-    if (serviceCaller && !isArchiveServiceRequest(auth.slice(7), service, input.action)) return json({ error: "Ação não autorizada" }, 403);
+    if (serviceCaller && !isArchiveServiceRequest(true, input.action)) return json({ error: "Ação não autorizada" }, 403);
     const { data: settings, error: configError } = await db.from("payment_settings").select("key,value")
       .in("key", ["evolution_api_url", "evolution_api_key", "evolution_instance_name"]);
     if (configError) return json({ error: "Não foi possível ler a conexão" }, 503);

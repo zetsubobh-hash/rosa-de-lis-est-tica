@@ -1,14 +1,12 @@
-export function isArchiveServiceRequest(token: string, serviceKey: string, action: string): boolean {
-  return Boolean(serviceKey) && token === serviceKey && action === "sync";
+export function isArchiveServiceRequest(verifiedCron: boolean, action: string): boolean {
+  return verifiedCron && action === "sync";
 }
 export function archiveSourceKey(base: string, name: string): string {
   return `${base.replace(/\/+$/, "")}|${name}`;
 }
-export function kickArchiveImport(url: string, serviceKey: string, instance: string): void {
-  const task = fetch(`${url}/functions/v1/evolution-archive-worker`, {
-    method: "POST", headers: { Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ instance }), signal: AbortSignal.timeout(10000),
-  }).then(async response => { await response.body?.cancel(); }).catch(() => { console.warn("Archive import wake-up unavailable; scheduled retry remains enabled"); });
+export function kickArchiveImport(db: { rpc: (fn: string, body: Record<string, unknown>) => PromiseLike<unknown> }, instance: string): void {
+  const task = Promise.resolve(db.rpc("request_evolution_archive_import", { p_instance: instance }))
+    .catch(() => { console.warn("Archive import wake-up unavailable; scheduled retry remains enabled"); });
   const runtime = (globalThis as unknown as { EdgeRuntime?: { waitUntil: (task: Promise<unknown>) => void } }).EdgeRuntime;
   runtime?.waitUntil(task);
 }

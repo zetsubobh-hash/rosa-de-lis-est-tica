@@ -2,6 +2,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { archiveSourceKey, kickArchiveImport } from "../_shared/archiveImport.ts";
+import { canManageWhatsAppApi } from "../_shared/whatsappApiAccess.ts";
+import { z } from "npm:zod@3";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -85,8 +87,15 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!roleData) return json({ error: "Acesso negado" }, 403);
 
-    const { action, instance_id, phone, message } = await req.json();
-    if (!instance_id) return json({ error: "instance_id required" }, 400);
+    const parsed = z.object({
+      action: z.enum(["create_instance", "get_qrcode", "check_status", "logout", "send_text"]),
+      instance_id: z.string().uuid(), phone: z.string().max(30).optional(), message: z.string().max(8000).optional(),
+    }).safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return json({ error: "Solicitação inválida" }, 400);
+    const { action, instance_id, phone, message } = parsed.data;
+    if (action !== "send_text" && !canManageWhatsAppApi(user.id, true)) {
+      return json({ error: "Você não tem permissão para configurar a API ou consultar o status." }, 403);
+    }
 
     // Fetch instance from DB
     const { data: inst, error: instErr } = await supabase
@@ -141,7 +150,7 @@ Deno.serve(async (req) => {
       const res = await fetch(`${baseUrl}/instance/connectionState/${instanceName}`, { method: "GET", headers });
       const data = await res.json();
       if (!res.ok) return json({ error: data?.message || "Erro ao verificar status" }, res.status);
-      kickArchiveImport(supabaseUrl, serviceRoleKey, archiveSourceKey(baseUrl, instanceName));
+      kickArchiveImport(supabase, archiveSourceKey(baseUrl, instanceName));
       return json(data);
     }
 

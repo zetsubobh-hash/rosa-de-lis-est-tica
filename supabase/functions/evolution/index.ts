@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { archiveSourceKey, kickArchiveImport } from "../_shared/archiveImport.ts";
+import { canManageWhatsAppApi } from "../_shared/whatsappApiAccess.ts";
+import { z } from "npm:zod@3";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -126,7 +128,15 @@ serve(async (req) => {
 
     if (!roleData) return json({ error: "Acesso negado" }, 403);
 
-    const { action, phone, message } = await req.json();
+    const parsed = z.object({
+      action: z.enum(["save_settings", "create_instance", "get_qrcode", "check_status", "logout", "set_bot_webhook", "send_test"]),
+      phone: z.string().max(30).optional(), message: z.string().max(8000).optional(),
+    }).safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return json({ error: "Solicitação inválida" }, 400);
+    const { action, phone, message } = parsed.data;
+    if (!["send_test", "save_settings"].includes(action) && !canManageWhatsAppApi(user.id, true)) {
+      return json({ error: "Você não tem permissão para configurar a API ou consultar o status." }, 403);
+    }
     const config = await getConfig(supabase);
 
     // Save settings action
@@ -198,7 +208,7 @@ serve(async (req) => {
         console.error("Evolution check_status error:", res.status);
         return json({ error: data?.message || "Erro ao verificar status" }, res.status);
       }
-      kickArchiveImport(supabaseUrl, serviceRoleKey, archiveSourceKey(baseUrl, instanceName));
+      kickArchiveImport(supabase, archiveSourceKey(baseUrl, instanceName));
       return json(data);
     }
 

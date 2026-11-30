@@ -13,11 +13,9 @@ Deno.serve(async req => {
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !service) return json({ error: "Serviço indisponível" }, 503);
   const db = createClient(url, service);
-  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (token !== service) {
-    const { data, error } = await db.rpc("verify_cron_secret", { _token: req.headers.get("x-cron-secret") || "" });
-    if (error || data !== true) return json({ error: "Não autorizado" }, 401);
-  }
+  const cronToken = req.headers.get("x-cron-secret") || "";
+  const { data: authorized, error: authError } = await db.rpc("verify_cron_secret", { _token: cronToken });
+  if (authError || authorized !== true) return json({ error: "Não autorizado" }, 401);
   const input = schema.safeParse(await req.json().catch(() => null));
   if (!input.success) return json({ error: "Solicitação inválida" }, 400);
   const run = async () => { try {
@@ -64,7 +62,7 @@ Deno.serve(async req => {
       try {
         await importArchivePages(job.next_page, async page => {
           const response = await fetch(`${url}/functions/v1/evolution-conversations`, {
-            method: "POST", headers: { Authorization: `Bearer ${service}`, "Content-Type": "application/json" },
+            method: "POST", headers: { "x-cron-secret": cronToken, "Content-Type": "application/json" },
             body: JSON.stringify({ action: "sync", instance, page }), signal: AbortSignal.timeout(40000),
           });
           if (!response.ok) throw new Error("Archive page unavailable");
