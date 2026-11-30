@@ -1,5 +1,6 @@
-- [ ] Restringir configuração da API e consulta de status ao master; manter conexão e mostrar aviso interno sem alegar desconexão automática inexistente.
-- [ ] Importar automaticamente todas as páginas do histórico ao conectar uma instância, em segundo plano e sem alterar a paginação das conversas.
+- [x] Restringir configuração da API e consulta de status ao master, incluindo instâncias nas campanhas; aviso interno fiel ao funcionamento, sem desconxão automática. Cinquenta testes passaram e permissões de Jaqueline/Walliston conferidas em transação sem modificar dados reais.
+- [x] Iniciar importação de todas as páginas ao ativar/conectar instâncias, com fila em segundo plano, retomada, trava por instância e encerramento das tentativas ao concluir; funções publicadas e histórico/paginação preservados.
+- [ ] Confirmar importação completa com uma instância conectada: Rosa de Lis e labkids estão desconectadas no Evolution; fila aguardando conexão. Conferência visual com login real indisponível pela autenticação externa.
 - [x] Guardar aviso de entrada da Jaqueline quando WhatsApp estiver indisponível e mostrar ao Walliston no próximo acesso, com fechamento manual; vinte testes aprovados. Login real indisponível pela autenticação externa.
 - [x] Avisar Walliston por WhatsApp a cada login autenticado da Jaqueline, mesmo fora do app; seis testes aprovados, função publicada e entradas inválidas recusadas.
 - [ ] Confirmar recebimento do aviso com login real da Jaqueline: credenciais/sessão externa indisponíveis; depende da conexão Evolution ativa.
