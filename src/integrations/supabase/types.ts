@@ -523,6 +523,32 @@ export type Database = {
         }
         Relationships: []
       }
+      internal_notice_reads: {
+        Row: {
+          dismissed_at: string
+          notice_id: string
+          user_id: string
+        }
+        Insert: {
+          dismissed_at?: string
+          notice_id: string
+          user_id?: string
+        }
+        Update: {
+          dismissed_at?: string
+          notice_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "internal_notice_reads_notice_id_fkey"
+            columns: ["notice_id"]
+            isOneToOne: false
+            referencedRelation: "internal_notices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       internal_notices: {
         Row: {
           created_at: string
@@ -1450,10 +1476,6 @@ export type Database = {
       clean_client_name_prefixes: { Args: never; Returns: Json }
       cleanup_old_audit_logs: { Args: never; Returns: number }
       cleanup_stale_pending_appointments: { Args: never; Returns: undefined }
-      dismiss_internal_notice: {
-        Args: { p_notice_id: string }
-        Returns: boolean
-      }
       fold_search_text: { Args: { value: string }; Returns: string }
       get_agenda_client_labels: {
         Args: { _user_ids: string[] }

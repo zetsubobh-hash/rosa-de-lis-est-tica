@@ -2,7 +2,7 @@ import { useEffect, useState, lazy, Suspense, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Shield, BarChart3, CalendarCheck, CreditCard, LogOut, Home, Palette, DollarSign, Menu, X, Users, Briefcase, Handshake, Eye, MessageCircle, Layers, History, Smartphone, Settings, ShoppingBag, Search, FileText, Bug, Gift, Megaphone, UserCheck, Wallet, FileUp, Activity, Ticket } from "lucide-react";
+import { Shield, BarChart3, CalendarCheck, CreditCard, LogOut, Home, Palette, DollarSign, Menu, X, Users, Briefcase, Handshake, Eye, MessageCircle, Layers, History, Smartphone, Settings, ShoppingBag, Search, FileText, Bug, Gift, Megaphone, UserCheck, Wallet, FileUp, Activity, Ticket, Bell } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserRole } from "@/hooks/useUserRole";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,8 +38,9 @@ import AdminRouletteClients from "@/components/admin/AdminRouletteClients";
 import PasswordGate from "@/components/admin/PasswordGate";
 import MasterPasswordChange from "@/components/admin/MasterPasswordChange";
 const AdminEvolutionConversations = lazy(() => import("@/components/admin/AdminEvolutionConversations"));
+const AdminInternalNotices = lazy(() => import("@/components/admin/AdminInternalNotices"));
 
-type Tab = "dashboard" | "agenda" | "cash" | "counter-sales" | "clients" | "services" | "pricing" | "payments" | "branding" | "users" | "partners" | "partner-view" | "client-view" | "whatsapp" | "client-plans" | "history" | "install-app" | "site-settings" | "audit-log" | "debug-monitor" | "welcome-roulette" | "roulette-prizes" | "roulette-tickets" | "roulette-clients" | "promo-broadcast" | "import-export" | "system-health" | "whatsapp-conversations";
+type Tab = "dashboard" | "agenda" | "cash" | "counter-sales" | "clients" | "services" | "pricing" | "payments" | "branding" | "users" | "partners" | "partner-view" | "client-view" | "whatsapp" | "client-plans" | "history" | "install-app" | "site-settings" | "audit-log" | "debug-monitor" | "welcome-roulette" | "roulette-prizes" | "roulette-tickets" | "roulette-clients" | "promo-broadcast" | "import-export" | "system-health" | "whatsapp-conversations" | "internal-notices";
 
 const MASTER_ADMIN_ID = "4649913b-f48b-470e-b407-251803756157";
 
@@ -50,7 +51,7 @@ const Admin = () => {
   const navigate = useNavigate();
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const validTabs = ["dashboard","agenda","cash","counter-sales","clients","services","pricing","payments","branding","users","partners","partner-view","client-view","whatsapp","client-plans","history","install-app","site-settings","audit-log","debug-monitor","welcome-roulette","roulette-prizes","roulette-tickets","roulette-clients","promo-broadcast","import-export","system-health","whatsapp-conversations"];
+  const validTabs = ["dashboard","agenda","cash","counter-sales","clients","services","pricing","payments","branding","users","partners","partner-view","client-view","whatsapp","client-plans","history","install-app","site-settings","audit-log","debug-monitor","welcome-roulette","roulette-prizes","roulette-tickets","roulette-clients","promo-broadcast","import-export","system-health","whatsapp-conversations","internal-notices"];
   const [activeTab, setActiveTab] = useState<Tab>(() => {
     const tabParam = searchParams.get("tab");
     if (tabParam && validTabs.includes(tabParam)) {
@@ -178,6 +179,7 @@ const Admin = () => {
     { key: "site-settings", label: "Configurações", icon: Settings },
     { key: "system-health", label: "Saúde do Sistema", icon: Activity },
     ...(user?.id === MASTER_ADMIN_ID ? [
+      { key: "internal-notices" as Tab, label: "Avisos internos", icon: Bell },
       { key: "whatsapp-conversations" as Tab, label: "Conversas WhatsApp", icon: MessageCircle },
       { key: "audit-log" as Tab, label: "Auditoria", icon: FileText },
       { key: "debug-monitor" as Tab, label: "Debug Monitor", icon: Bug },
@@ -352,6 +354,7 @@ const Admin = () => {
           {activeTab === "client-view" && <AdminClientView />}
           {activeTab === "whatsapp" && <AdminWhatsApp />}
           {activeTab === "whatsapp-conversations" && (user?.id === MASTER_ADMIN_ID ? <Suspense fallback={<p role="status">Carregando conversas…</p>}><AdminEvolutionConversations /></Suspense> : <p role="alert" className="text-destructive">Área exclusiva do administrador Walliston.</p>)}
+          {activeTab === "internal-notices" && (user?.id === MASTER_ADMIN_ID ? <Suspense fallback={<p role="status">Carregando avisos…</p>}><AdminInternalNotices /></Suspense> : <p role="alert" className="text-destructive">Área exclusiva do administrador master.</p>)}
           {activeTab === "client-plans" && <AdminClientPlans />}
           {activeTab === "welcome-roulette" && <AdminWelcomeRoulette />}
           {activeTab === "roulette-prizes" && <AdminWelcomeRoulette prizesOnly />}

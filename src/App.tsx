@@ -15,6 +15,7 @@ import { useSEO } from "@/hooks/useSEO";
 import { useErrorMonitor } from "@/hooks/useErrorMonitor";
 import CookieConsent from "@/components/CookieConsent";
 import AppAccessGate from "@/components/AppAccessGate";
+import InternalNoticeListener from "@/components/InternalNoticeListener";
 
 const CHUNK_RELOAD_KEY = "chunk_reload_ts";
 const CHUNK_RELOAD_WINDOW_MS = 15_000;
@@ -115,6 +116,7 @@ const App = () => (
             <CookieConsent />
             <UnassignedPartnerAlert />
             <LisAssistant />
+            <InternalNoticeListener />
             </AppAccessGate>
           </AppInit>
         </BrowserRouter>
