@@ -36,6 +36,10 @@ Deno.serve(async req => {
     const selected = [...sources].filter(([key]) => !input.data.instance || key === input.data.instance);
     const results: string[] = [];
     for (const [instance, source] of selected) {
+      if (!source.enabled) {
+        await db.from("evolution_archive_import_jobs").update({ connected: false, status: "complete", lock_until: null, lock_token: null }).eq("instance", instance);
+        continue;
+      }
       let connected = false;
       if (source.enabled) {
         try {
@@ -50,7 +54,11 @@ Deno.serve(async req => {
       const { data: jobs, error: claimError } = await db.rpc("claim_evolution_archive_import", { p_instance: instance, p_connected: connected });
       if (claimError) throw new Error("Archive lease unavailable");
       const job = jobs?.[0];
-      if (!job) continue;
+      if (!job) {
+        if (!connected) await db.rpc("arm_evolution_archive_retry");
+        continue;
+      }
+      await db.rpc("arm_evolution_archive_retry");
       const deadline = Date.now() + 35000;
       let saved = job.saved_count;
       try {

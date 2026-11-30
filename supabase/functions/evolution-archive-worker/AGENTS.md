@@ -1,3 +1,3 @@
 # Automatic archive import
-- Detect real connection state and import one full snapshot per activation/reconnection using service-only per-instance leases and page checkpoints; periodic monitoring resumes interrupted work without refreshing the conversation UI.
+- Activation and explicit connection checks wake a bounded import queue; use real connection state, per-instance service-only leases and page checkpoints, arm retries only while pending and unschedule after drain without refreshing the conversation UI.
 - Reuse the conversation sync endpoint with service credentials for sync-only access; never expose messages or credentials from the worker, change the bot webhook, or reset archived tombstones.

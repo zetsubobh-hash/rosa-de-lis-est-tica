@@ -406,6 +406,45 @@ export type Database = {
         }
         Relationships: []
       }
+      evolution_archive_import_jobs: {
+        Row: {
+          connected: boolean
+          created_at: string
+          instance: string
+          last_error: string | null
+          lock_token: string | null
+          lock_until: string | null
+          next_page: number
+          saved_count: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          connected?: boolean
+          created_at?: string
+          instance: string
+          last_error?: string | null
+          lock_token?: string | null
+          lock_until?: string | null
+          next_page?: number
+          saved_count?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          connected?: boolean
+          created_at?: string
+          instance?: string
+          last_error?: string | null
+          lock_token?: string | null
+          lock_until?: string | null
+          next_page?: number
+          saved_count?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       evolution_chat_archive: {
         Row: {
           avatar_url: string | null
@@ -1467,6 +1506,28 @@ export type Database = {
         Args: { _phone: string; _search: string }
         Returns: boolean
       }
+      arm_evolution_archive_retry: { Args: never; Returns: undefined }
+      claim_evolution_archive_import: {
+        Args: { p_connected: boolean; p_instance: string }
+        Returns: {
+          connected: boolean
+          created_at: string
+          instance: string
+          last_error: string | null
+          lock_token: string | null
+          lock_until: string | null
+          next_page: number
+          saved_count: number
+          status: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "evolution_archive_import_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       claim_loyalty_reward: { Args: never; Returns: Json }
       claim_whatsapp_send: {
         Args: { p_key: string; p_source: string }
@@ -1563,6 +1624,7 @@ export type Database = {
       set_app_access_enabled: { Args: { p_enabled: boolean }; Returns: Json }
       set_app_invoice_notice: { Args: { p_enabled: boolean }; Returns: Json }
       spin_welcome_roulette: { Args: never; Returns: Json }
+      stop_evolution_archive_retry_if_drained: { Args: never; Returns: boolean }
       strip_client_name_emojis: { Args: { _name: string }; Returns: string }
       strip_client_name_prefix: { Args: { _name: string }; Returns: string }
       system_health: { Args: never; Returns: Json }
