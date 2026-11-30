@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { isMasterAdmin } from "@/lib/internalNotices";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabaseUrl";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import BirthdayRouletteComponent from "@/components/BirthdayRoulette";
 import ClientBirthdayPreview from "@/components/admin/ClientBirthdayPreview";
@@ -586,15 +587,28 @@ const AdminWhatsApp = () => {
               <p className="font-body text-xs text-muted-foreground">{isEnabled ? "Mensagens automáticas estão habilitadas" : "Ative para começar a disparar mensagens"}</p>
             </div>
           </div>
-          <Switch
-            aria-label="Integração WhatsApp ativada"
-            checked={isEnabled}
-            disabled={!canToggleIntegration}
-            onCheckedChange={(checked) => {
-              if (!canToggleIntegration) return;
-              updateField("evolution_enabled", checked ? "true" : "false");
+          <div
+            className={cn("flex items-center", !canToggleIntegration && "cursor-not-allowed")}
+            onClick={() => {
+              if (canToggleIntegration) return;
+              toast({
+                title: "Sem permissão",
+                description: `Você não tem permissão para ${isEnabled ? "desativar" : "ativar"} esta opção.`,
+                variant: "destructive",
+              });
             }}
-          />
+          >
+            <Switch
+              aria-label="Integração WhatsApp ativada"
+              checked={isEnabled}
+              disabled={!canToggleIntegration}
+              className={cn(!canToggleIntegration && "pointer-events-none")}
+              onCheckedChange={(checked) => {
+                if (!canToggleIntegration) return;
+                updateField("evolution_enabled", checked ? "true" : "false");
+              }}
+            />
+          </div>
         </div>
       </motion.div>
 

@@ -5,8 +5,10 @@ import { MASTER_ADMIN_ID } from "@/lib/internalNotices";
 
 const authState = vi.hoisted(() => ({ user: null as { id: string } | null }));
 const upsertMock = vi.hoisted(() => vi.fn().mockResolvedValue({ error: null }));
+const toastMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => authState }));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: toastMock }) }));
 vi.mock("@/components/admin/WhatsAppQRGenerator", () => ({ default: () => null }));
 vi.mock("@/components/admin/WhatsAppBookingBot", () => ({ default: () => null }));
 vi.mock("@/components/BirthdayRoulette", () => ({ default: () => null }));
@@ -32,7 +34,10 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-beforeEach(() => upsertMock.mockClear());
+beforeEach(() => {
+  upsertMock.mockClear();
+  toastMock.mockClear();
+});
 afterEach(() => cleanup());
 
 describe("Restrição da chave Integração WhatsApp", () => {
@@ -44,6 +49,27 @@ describe("Restrição da chave Integração WhatsApp", () => {
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
     expect(upsertMock).not.toHaveBeenCalled();
+  });
+
+  it("mostra mensagem de permissão quando outro admin tenta desativar a chave", async () => {
+    authState.user = { id: "outro-admin-id" };
+    render(<AdminWhatsApp />);
+    const toggle = await screen.findByRole("switch", { name: "Integração WhatsApp ativada" });
+    fireEvent.click(toggle.parentElement as HTMLElement);
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: "Você não tem permissão para desativar esta opção.",
+      }),
+    );
+    expect(upsertMock).not.toHaveBeenCalled();
+  });
+
+  it("não mostra a mensagem de permissão para o administrador master Walliston", async () => {
+    authState.user = { id: MASTER_ADMIN_ID };
+    render(<AdminWhatsApp />);
+    const toggle = await screen.findByRole("switch", { name: "Integração WhatsApp ativada" });
+    fireEvent.click(toggle.parentElement as HTMLElement);
+    expect(toastMock).not.toHaveBeenCalled();
   });
 
   it("permite que o administrador master Walliston altere a chave", async () => {
