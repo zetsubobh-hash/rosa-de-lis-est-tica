@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { confirmVerifiedAudio, listVerifiedAudio } from "./verifiedAudio.ts";
 import { mediaObjectPath, readSavedMedia, saveRecoveredMedia, validatedMedia } from "./mediaPersistence.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { isArchiveServiceRequest } from "../_shared/archiveImport.ts";
@@ -187,6 +188,8 @@ Deno.serve(async (req) => {
     if (input.action === "audios") {
       return json(await listArchivedMedia(db, archiveInstance, input.page, "audio"));
     }
+    if (input.action === "verified_audios") return json(await listVerifiedAudio(db, archiveInstance, input.page));
+    if (input.action === "confirm_audio") return json(await confirmVerifiedAudio(db, mediaStorage, archiveInstance, input.jid, input.id, input.convert));
     if (input.action === "messages") {
       let query = db.from("evolution_message_archive").select("content", { count: "exact" })
         .eq("instance", archiveInstance).eq("jid", input.jid).is("deleted_at", null);

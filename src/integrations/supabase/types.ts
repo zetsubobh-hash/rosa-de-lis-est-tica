@@ -573,6 +573,45 @@ export type Database = {
         }
         Relationships: []
       }
+      evolution_verified_audio: {
+        Row: {
+          converted: boolean
+          created_at: string
+          instance: string
+          jid: string
+          message_id: string
+          updated_at: string
+          verified_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          converted?: boolean
+          created_at?: string
+          instance: string
+          jid: string
+          message_id: string
+          updated_at?: string
+          verified_at?: string
+        }
+        Update: {
+          converted?: boolean
+          created_at?: string
+          instance?: string
+          jid?: string
+          message_id?: string
+          updated_at?: string
+          verified_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_verified_audio_instance_jid_message_id_fkey"
+            columns: ["instance", "jid", "message_id"]
+            isOneToOne: true
+            referencedRelation: "evolution_message_archive"
+            referencedColumns: ["instance", "jid", "message_id"]
+          },
+        ]
+      }
       internal_notice_reads: {
         Row: {
           dismissed_at: string
