@@ -98,12 +98,14 @@ export default function EvolutionAudios({ active, instance, request, onOpenConve
             let playable = false;
             let answered = false;
             try {
-              const media = await audioRequest<AudioMedia>(request, { action: "media", instance, jid: entry.chat.jid, id: entry.message.id });
+              const media = await audioRequest<AudioMedia & { temporary?: boolean }>(request, { action: "media", instance, jid: entry.chat.jid, id: entry.message.id });
               if (version !== run.current) return;
+              if (media.temporary) throw new Error("temporary");
               playable = await canDecodeAudio(media);
               if (!playable && media.available && media.base64) {
-                const converted = await audioRequest<AudioMedia>(request, { action: "media", instance, jid: entry.chat.jid, id: entry.message.id, convert: true });
+                const converted = await audioRequest<AudioMedia & { temporary?: boolean }>(request, { action: "media", instance, jid: entry.chat.jid, id: entry.message.id, convert: true });
                 if (version !== run.current) return;
+                if (converted.temporary) throw new Error("temporary");
                 playable = await canDecodeAudio(converted);
                 entry.converted = playable;
               }

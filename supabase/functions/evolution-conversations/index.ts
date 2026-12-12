@@ -185,9 +185,17 @@ Deno.serve(async (req) => {
     if (input.action === "images") {
       return json(await listArchivedImages(db, archiveInstance, input.page));
     }
-    if (input.action === "audios") return json(await listPendingAudio(db, archiveInstance, input.cursor ?? null));
+    if (input.action === "audios") {
+      const batch = await listPendingAudio(db, archiveInstance, input.cursor ?? null);
+      console.info("Audio scan batch", { cursor: Boolean(input.cursor), page: input.page, results: batch.results.length, more: Boolean(batch.next) });
+      return json(batch);
+    }
     if (input.action === "audio_scan_status") return json(await audioScanStatus(db, archiveInstance));
-    if (input.action === "mark_audio_unavailable") return json(await markAudioUnavailable(db, archiveInstance, input.jid, input.id));
+    if (input.action === "mark_audio_unavailable") {
+      const marked = await markAudioUnavailable(db, archiveInstance, input.jid, input.id);
+      console.info("Audio scan mark", { saved: marked.saved });
+      return json(marked);
+    }
     if (input.action === "reset_unavailable_audios") return json(await resetUnavailableAudio(db, archiveInstance));
     if (input.action === "verified_audios") return json(await listVerifiedAudio(db, archiveInstance, input.page));
     if (input.action === "confirm_audio") return json(await confirmVerifiedAudio(db, mediaStorage, archiveInstance, input.jid, input.id, input.convert));
@@ -273,7 +281,7 @@ Deno.serve(async (req) => {
     console.info("Evolution media recovery", JSON.stringify({ kind, elapsedMs: Date.now() - started, available: Boolean(media), persisted, stages: diag }));
     if (!media) {
       const temporary = diag.some(label => /TimeoutError|AbortError|TypeError|provider_network_failed|fetch_err|dns_empty|:5\d\d/.test(label));
-      return json({ available: false, error: temporary
+      return json({ available: false, temporary, error: temporary
         ? "A recuperação demorou demais ou a conexão com o Evolution falhou. Tente novamente; a mensagem continua salva."
         : "A mídia original não está mais disponível nas fontes consultadas do Evolution e WhatsApp. A mensagem continua salva, mas não foi possível recuperar o arquivo. Peça o reenvio do áudio ou da imagem." });
     }

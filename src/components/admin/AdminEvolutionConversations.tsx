@@ -29,7 +29,8 @@ async function request<T>(body: object): Promise<T> {
     }
     throw new Error("Não foi possível conectar. Tente atualizar as conversas.");
   }
-  if (data?.error) throw new Error(data.error);
+  // An unavailable-media answer is a definitive result, not a request failure.
+  if (data?.error && data?.available !== false) throw new Error(data.error);
   return data;
 }
 

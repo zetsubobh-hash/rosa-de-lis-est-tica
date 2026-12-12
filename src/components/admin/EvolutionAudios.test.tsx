@@ -5,7 +5,7 @@ const decode = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/playableAudio", () => ({ canDecodeAudio: decode }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-function backend(entries: any[], saved: any[] = [], options: { fail?: string[]; batch?: number } = {}) {
+function backend(entries: any[], saved: any[] = [], options: { fail?: string[]; temporary?: string[]; batch?: number } = {}) {
   const verified = new Set(saved.map(entry => entry.message.id));
   const unavailable = new Set<string>();
   const batch = options.batch ?? 24;
@@ -22,7 +22,9 @@ function backend(entries: any[], saved: any[] = [], options: { fail?: string[]; 
       return { results, next: results.length === batch && last ? { ts: last.message.timestamp, jid: last.chat.jid, id: last.message.id } : null };
     }
     if (options.fail?.includes(body.id)) throw new Error("timeout");
-    return { available: body.id !== "unavailable", mime: "audio/wav", base64: body.id };
+    if (options.temporary?.includes(body.id)) return { available: false, temporary: true, error: "demorou" };
+    if (body.id === "unavailable") return { available: false, temporary: false, error: "A mídia original não está mais disponível" };
+    return { available: true, mime: "audio/wav", base64: body.id };
   });
 }
 const chat = { jid: "contact@lid", name: "Contato", phone: null, unread: 0, last: null };
@@ -39,6 +41,7 @@ it("verifica somente por clique, registra indisponíveis e abre a conversa origi
   await screen.findByText("playable");
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("3/3 verificados · 1 disponíveis · 2 indisponíveis · Verificação concluída"));
   expect(request).toHaveBeenCalledWith({ action: "mark_audio_unavailable", instance: "source", jid: "contact@lid", id: "broken" });
+  expect(request).toHaveBeenCalledWith({ action: "mark_audio_unavailable", instance: "source", jid: "contact@lid", id: "unavailable" });
   expect(request).toHaveBeenCalledWith({ action: "audios", instance: "source", cursor: { ts: 100, jid: "contact@lid", id: "broken" } });
   expect(screen.queryByText("broken")).not.toBeInTheDocument();
   expect(request.mock.calls.some(([body]) => ["sync", "delete_message"].includes(body.action))).toBe(false);
@@ -62,12 +65,12 @@ it("depois dos 65 salvos continua verificando e mostra áudios além da página 
 });
 
 it("não marca como indisponível um áudio que apenas demorou a responder", async () => {
-  const request = backend([audio("slow"), audio("ok")], [], { fail: ["slow"] });
+  const request = backend([audio("slow"), audio("busy"), audio("ok")], [], { fail: ["slow"], temporary: ["busy"] });
   decode.mockResolvedValue(true);
   render(<EvolutionAudios active instance="source" request={request as any} onOpenConversation={vi.fn()} renderPlayer={({ message }) => <span>{message.id}</span>} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Verificar áudios" })).not.toBeDisabled());
   fireEvent.click(screen.getByRole("button", { name: "Verificar áudios" }));
-  await screen.findByText(/1 áudios não responderam a tempo/);
+  await screen.findByText(/2 áudios não responderam a tempo/);
   expect(request.mock.calls.some(([body]) => body.action === "mark_audio_unavailable")).toBe(false);
   expect(screen.getByRole("button", { name: "Continuar verificação" })).not.toBeDisabled();
 });
