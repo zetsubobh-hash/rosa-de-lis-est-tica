@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { listArchivedImages, searchArchivedMessages } from "../../supabase/functions/evolution-conversations/archiveSearch";
+import { listArchivedImages, listArchivedMedia, searchArchivedMessages } from "../../supabase/functions/evolution-conversations/archiveSearch";
 
 describe("Busca geral de conversas", () => {
+  it("lista apenas candidatos de áudio não excluídos na instância selecionada antes da paginação", async () => {
+    const query: any = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), order: vi.fn(), range: vi.fn().mockResolvedValue({ data: [], count: 25 }) };
+    for (const key of ["select", "eq", "is", "order"]) query[key].mockReturnValue(query);
+    const result = await listArchivedMedia({ from: vi.fn().mockReturnValue(query) }, "selected-source", 2, "audio");
+    expect(query.eq.mock.calls).toEqual([["instance", "selected-source"], ["content->>kind", "audio"]]);
+    expect(query.is).toHaveBeenCalledWith("deleted_at", null);
+    expect(query.range).toHaveBeenCalledWith(24, 47);
+    expect(result).toEqual({ results: [], total: 25, pages: 2 });
+  });
   it("a busca geral também localiza conversas pelo celular parcial, sem exigir o número no texto da mensagem", async () => {
     const query: any = { select: vi.fn(), eq: vi.fn(), or: vi.fn(), order: vi.fn(), range: vi.fn().mockResolvedValue({ data: [{ jid: "553195882521@s.whatsapp.net", name: "Cliente", last_message: { id: "1", text: "Olá" } }], count: 1 }) };
     for (const key of ["select", "eq", "or", "order"]) query[key].mockReturnValue(query);

@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import EvolutionDeletedMessages from "./EvolutionDeletedMessages";
+import EvolutionAudios from "./EvolutionAudios";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -73,7 +75,7 @@ function ContactAvatar({ chat, instance, onProfile }: { chat: Chat; instance: st
   </Avatar>;
 }
 
-function MessageMedia({ message, jid, instance }: { message: Message; jid: string; instance: string }) {
+function MessageMedia({ message, jid, instance, onUnavailable, preferCompatible = false }: { message: Message; jid: string; instance: string; onUnavailable?: () => void; preferCompatible?: boolean }) {
   const [source, setSource] = useState("");
   const [isThumbnail, setIsThumbnail] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -88,20 +90,20 @@ function MessageMedia({ message, jid, instance }: { message: Message; jid: strin
     // click. Leave native controls usable instead of treating that as failure.
     void audio.current?.play().catch(() => {});
   }, [source, message.kind]);
-  const load = async (convert = false) => {
+  const load = async (convert = preferCompatible) => {
     setLoading(true); setError(""); setWarning("");
     try {
       const needsConversion = message.kind === "audio" && (convert || document.createElement("audio").canPlayType('audio/ogg; codecs="opus"') === "");
       const media = await request<{ available: boolean; mime?: string; base64?: string; isThumbnail?: boolean; error?: string; warning?: string }>({ action: "media", jid, id: message.id, ...(instance ? { instance } : {}), ...(needsConversion ? { convert: true } : {}) });
       if (!media.available || !media.mime || !media.base64) throw new Error(media.error || "Este arquivo não está mais disponível no WhatsApp.");
       if (active.current) { setSource(`data:${media.mime};base64,${media.base64}`); setIsThumbnail(Boolean(media.isThumbnail)); setWarning(media.warning || ""); }
-    } catch (e) { if (active.current) setError(e instanceof Error ? e.message : "Não foi possível abrir a mídia"); }
+    } catch (e) { if (active.current) { setError(e instanceof Error ? e.message : "Não foi possível abrir a mídia"); onUnavailable?.(); } }
     finally { if (active.current) setLoading(false); }
   };
   return <div className="space-y-2">
     {source ? (message.kind === "image" || message.kind === "sticker") ? <div className="space-y-1"><img src={source} alt={message.text || "Imagem da conversa"} className="max-h-96 max-w-full rounded object-contain" />{isThumbnail && <p className="text-[11px] text-muted-foreground">Prévia salva na conversa (arquivo original indisponível no WhatsApp)</p>}</div> : message.kind === "video" ? <video controls src={source} className="max-h-96 max-w-full rounded" preload="metadata" />
       : message.kind === "document" ? <Button asChild variant="outline" size="sm"><a href={source} download="documento"><FileDown className="h-4 w-4 mr-2" />Baixar documento</a></Button>
-      : <div className="w-72 max-w-full space-y-2"><audio ref={audio} aria-label="Áudio da conversa" controls src={source} className="w-full max-w-full" preload="auto" onError={() => setError("O navegador não conseguiu reproduzir este áudio. Tente abrir novamente ou baixe o arquivo.")} /><div className="flex flex-wrap gap-2"><Button asChild variant="ghost" size="sm"><a href={source} download={`audio-${message.id}`}><FileDown className="h-4 w-4 mr-2" />Baixar áudio</a></Button>{error && <Button variant="outline" size="sm" disabled={loading} onClick={() => { setSource(""); void load(true); }}>Tentar novamente</Button>}</div></div> :
+      : <div className="w-72 max-w-full space-y-2"><audio ref={audio} aria-label="Áudio da conversa" controls src={source} className="w-full max-w-full" preload="auto" onError={() => { setError("O navegador não conseguiu reproduzir este áudio. Tente abrir novamente ou baixe o arquivo."); onUnavailable?.(); }} /><div className="flex flex-wrap gap-2"><Button asChild variant="ghost" size="sm"><a href={source} download={`audio-${message.id}`}><FileDown className="h-4 w-4 mr-2" />Baixar áudio</a></Button>{error && <Button variant="outline" size="sm" disabled={loading} onClick={() => { setSource(""); void load(true); }}>Tentar novamente</Button>}</div></div> :
       <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()} className="max-w-full whitespace-normal h-auto min-h-9 py-2 gap-2">
         {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : message.kind === "audio" ? <Mic className="h-4 w-4 shrink-0" /> : message.kind === "video" ? <Play className="h-4 w-4 shrink-0" /> : message.kind === "document" ? <FileDown className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}
         {message.kind === "audio" ? `Ouvir áudio${message.seconds ? ` · ${message.seconds}s` : ""}` : message.kind === "video" ? "Abrir vídeo" : message.kind === "sticker" ? "Abrir figurinha" : message.kind === "document" ? "Carregar documento" : "Abrir imagem"}
@@ -112,6 +114,7 @@ function MessageMedia({ message, jid, instance }: { message: Message; jid: strin
 }
 
 export default function AdminEvolutionConversations() {
+  const [tab, setTab] = useState("conversations");
   const [chats, setChats] = useState<Chat[]>([]);
   const [selected, setSelected] = useState<Chat | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -157,6 +160,7 @@ export default function AdminEvolutionConversations() {
   const conversationPanel = useRef<HTMLDivElement>(null);
   const [openRun, setOpenRun] = useState(0);
   const openConversation = (chat: Chat) => {
+    setTab("conversations");
     setSelected(chat);
     setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1);
     setMessageSearch(""); setMessageQuery("");
@@ -284,6 +288,9 @@ export default function AdminEvolutionConversations() {
     {syncStatus && <p role="status" className="text-sm text-muted-foreground">{syncStatus}</p>}
     {syncError && <p role="alert" className="text-sm text-destructive">{syncError}</p>}
     {syncWarning && <p className="text-sm text-muted-foreground">{syncWarning}</p>}
+    <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="conversations"><MessageCircle className="h-4 w-4 mr-2" />Conversas</TabsTrigger><TabsTrigger value="audios"><Mic className="h-4 w-4 mr-2" />Áudios</TabsTrigger></TabsList></Tabs>
+    <div hidden={tab !== "audios"}><EvolutionAudios key={instanceKey} active={tab === "audios"} instance={instanceKey} request={request} onOpenConversation={openConversation} renderPlayer={({ chat, message, converted }, onUnavailable) => <MessageMedia key={`${instanceKey}-${chat.jid}-${message.id}`} message={message} jid={chat.jid} instance={instanceKey} onUnavailable={onUnavailable} preferCompatible={converted} />} /></div>
+    <div hidden={tab !== "conversations"} className="space-y-4">
     <EvolutionDeletedMessages key={instanceKey} instance={instanceKey} request={request} revision={refresh} onRestored={() => { setRefresh(r => r + 1); setMessageRefresh(r => r + 1); }} />
     <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto ou celular em todas as conversas" placeholder="Buscar assunto ou celular em todas as conversas" value={globalSearch} onChange={e => setGlobalSearch(e.target.value.slice(0, 100))} className="pl-9 pr-10" />{globalSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca geral" onClick={() => { setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1); }} className="absolute right-1 top-1.5 h-7 w-7"><X className="w-4 h-4" /></Button>}</div>
     {globalQuery && <section aria-label="Resultados da busca geral" className="space-y-3 border-y border-border py-3">
@@ -339,5 +346,6 @@ export default function AdminEvolutionConversations() {
         <AlertDialogFooter><AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={event => { event.preventDefault(); void deleteMessage(); }}>{deleting ? "Excluindo…" : "Excluir mensagem"}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    </div>
   </section>;
 }

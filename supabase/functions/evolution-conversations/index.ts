@@ -3,7 +3,7 @@ import { mediaObjectPath, readSavedMedia, saveRecoveredMedia, validatedMedia } f
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { isArchiveServiceRequest } from "../_shared/archiveImport.ts";
 import { conversationRequestSchema } from "./requestSchema.ts";
-import { listArchivedImages, searchArchivedMessages } from "./archiveSearch.ts";
+import { listArchivedImages, listArchivedMedia, searchArchivedMessages } from "./archiveSearch.ts";
 import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage } from "./archiveManagement.ts";
 import { readStoredMedia, downloadStoredMedia } from "./storedMedia.ts";
 import { downloadAndDecryptWhatsAppMedia, extractSavedThumbnail, whatsappMediaDescriptor } from "./whatsappMedia.ts";
@@ -183,6 +183,9 @@ Deno.serve(async (req) => {
     }
     if (input.action === "images") {
       return json(await listArchivedImages(db, archiveInstance, input.page));
+    }
+    if (input.action === "audios") {
+      return json(await listArchivedMedia(db, archiveInstance, input.page, "audio"));
     }
     if (input.action === "messages") {
       let query = db.from("evolution_message_archive").select("content", { count: "exact" })

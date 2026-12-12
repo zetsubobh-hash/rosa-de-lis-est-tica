@@ -8,6 +8,7 @@ export const conversationRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("chats"), instance, search: z.string().max(100).default(""), page }),
   z.object({ action: z.literal("global_search"), instance, search: z.string().min(1).max(100), page }),
   z.object({ action: z.literal("images"), instance, page }),
+  z.object({ action: z.literal("audios"), instance: z.string().min(1).max(500), page }),
   z.object({ action: z.literal("messages"), instance, jid, page, search: z.string().max(100).default("") }),
   z.object({ action: z.literal("media"), instance, jid, id: z.string().min(1).max(200), convert: z.boolean().default(false) }),
   z.object({ action: z.literal("profile"), instance, jid }),
