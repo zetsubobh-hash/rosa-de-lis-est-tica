@@ -453,6 +453,39 @@ export type Database = {
         }
         Relationships: []
       }
+      evolution_audio_checks: {
+        Row: {
+          checked_at: string
+          instance: string
+          jid: string
+          message_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string
+          instance: string
+          jid: string
+          message_id: string
+          status?: string
+        }
+        Update: {
+          checked_at?: string
+          instance?: string
+          jid?: string
+          message_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_audio_checks_instance_jid_message_id_fkey"
+            columns: ["instance", "jid", "message_id"]
+            isOneToOne: true
+            referencedRelation: "evolution_message_archive"
+            referencedColumns: ["instance", "jid", "message_id"]
+          },
+        ]
+      }
       evolution_chat_archive: {
         Row: {
           avatar_url: string | null
@@ -1585,6 +1618,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      audio_scan_status: {
+        Args: { _instance: string }
+        Returns: {
+          total: number
+          unavailable: number
+          verified: number
+        }[]
+      }
       claim_evolution_archive_import: {
         Args: { p_connected: boolean; p_instance: string }
         Returns: {
@@ -1674,6 +1715,21 @@ export type Database = {
         Returns: undefined
       }
       normalize_client_search: { Args: { _value: string }; Returns: string }
+      pending_audio_candidates: {
+        Args: {
+          _before_id?: string
+          _before_jid?: string
+          _before_ts?: number
+          _instance: string
+          _limit?: number
+        }
+        Returns: {
+          content: Json
+          jid: string
+          message_id: string
+          message_timestamp: number
+        }[]
+      }
       redeem_coupon: { Args: { p_code: string }; Returns: boolean }
       request_evolution_archive_import: {
         Args: { p_instance: string }
