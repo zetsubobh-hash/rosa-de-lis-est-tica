@@ -1,10 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { confirmVerifiedAudio, listVerifiedAudio } from "./verifiedAudio.ts";
+import { audioScanStatus, confirmVerifiedAudio, listPendingAudio, listVerifiedAudio, markAudioUnavailable, resetUnavailableAudio } from "./verifiedAudio.ts";
 import { mediaObjectPath, readSavedMedia, saveRecoveredMedia, validatedMedia } from "./mediaPersistence.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { isArchiveServiceRequest } from "../_shared/archiveImport.ts";
 import { conversationRequestSchema } from "./requestSchema.ts";
-import { listArchivedImages, listArchivedMedia, searchArchivedMessages } from "./archiveSearch.ts";
+import { listArchivedImages, searchArchivedMessages } from "./archiveSearch.ts";
 import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage } from "./archiveManagement.ts";
 import { readStoredMedia, downloadStoredMedia } from "./storedMedia.ts";
 import { downloadAndDecryptWhatsAppMedia, extractSavedThumbnail, whatsappMediaDescriptor } from "./whatsappMedia.ts";
@@ -185,9 +185,10 @@ Deno.serve(async (req) => {
     if (input.action === "images") {
       return json(await listArchivedImages(db, archiveInstance, input.page));
     }
-    if (input.action === "audios") {
-      return json(await listArchivedMedia(db, archiveInstance, input.page, "audio"));
-    }
+    if (input.action === "audios") return json(await listPendingAudio(db, archiveInstance, input.cursor ?? null));
+    if (input.action === "audio_scan_status") return json(await audioScanStatus(db, archiveInstance));
+    if (input.action === "mark_audio_unavailable") return json(await markAudioUnavailable(db, archiveInstance, input.jid, input.id));
+    if (input.action === "reset_unavailable_audios") return json(await resetUnavailableAudio(db, archiveInstance));
     if (input.action === "verified_audios") return json(await listVerifiedAudio(db, archiveInstance, input.page));
     if (input.action === "confirm_audio") return json(await confirmVerifiedAudio(db, mediaStorage, archiveInstance, input.jid, input.id, input.convert));
     if (input.action === "messages") {

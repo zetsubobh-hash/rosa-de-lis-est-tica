@@ -1,0 +1,1 @@
+CREATE POLICY "Audio checks are service only" ON public.evolution_audio_checks AS RESTRICTIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);

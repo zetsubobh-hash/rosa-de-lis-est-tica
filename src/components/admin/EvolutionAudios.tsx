@@ -33,8 +33,6 @@ export default function EvolutionAudios({ active, instance, request, onOpenConve
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [scanPage, setScanPage] = useState(1);
-  const [scanPages, setScanPages] = useState(1);
-  const next = useRef(1);
   const run = useRef(0);
   const busy = useRef(false);
   const attempted = useRef(new Set<string>());
@@ -58,32 +56,47 @@ export default function EvolutionAudios({ active, instance, request, onOpenConve
           savedPage++;
         }
         initialized.current = true;
+        if (!cancelled) {
+          const status = await audioRequest<{ total: number; verified: number; unavailable: number }>(request, { action: "audio_scan_status", instance }, 30000).catch(() => null);
+          if (status && !cancelled) { setTotal(status.total); setChecked(status.verified + status.unavailable); setUnavailable(status.unavailable); setFinished(status.total > 0 && status.verified + status.unavailable >= status.total); }
+        }
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : "Não foi possível carregar os áudios salvos."); }
       finally { if (!cancelled) setLoadingSaved(false); }
     };
     void loadSaved();
     return () => { cancelled = true; };
   }, [active, instance, request]);
+  const refreshStatus = async () => {
+    try {
+      const status = await audioRequest<{ total: number; verified: number; unavailable: number }>(request, { action: "audio_scan_status", instance }, 30000);
+      setTotal(status.total); setChecked(status.verified + status.unavailable); setUnavailable(status.unavailable);
+      return status;
+    } catch { return null; }
+  };
   const verify = async () => {
     if (busy.current || !instance) return;
-    if (finished && saveError) { next.current = 1; setFinished(false); }
     setSaveError("");
     busy.current = true;
     const version = ++run.current;
-    setRunning(true); setError("");
+    setRunning(true); setError(""); setFinished(false);
+    let skipped = 0;
     try {
+      // Already confirmed or unavailable audio is excluded on the server, so each run
+      // continues where the last one stopped, even after reloading the page.
+      let cursor: { ts: number; jid: string; id: string } | null = null;
+      setScanPage(1);
       while (version === run.current) {
-        setScanPage(next.current);
-        const batch = await audioRequest<{ results: Entry[]; pages: number; total: number }>(request, { action: "audios", instance, page: next.current }, 30000);
+        const batch = await audioRequest<{ results: Entry[]; next: { ts: number; jid: string; id: string } | null }>(request, { action: "audios", instance, cursor }, 30000);
         if (version !== run.current) break;
-        setTotal(batch.total);
-        setScanPages(batch.pages);
-        let cursor = 0;
+        let index = 0;
         const worker = async () => {
-          while (version === run.current && cursor < batch.results.length) {
-            const entry = batch.results[cursor++];
-            if (!entry || attempted.current.has(keyOf(entry))) continue;
+          while (version === run.current && index < batch.results.length) {
+            const entry = batch.results[index++];
+            if (!entry) continue;
+            const key = keyOf(entry);
+            if (attempted.current.has(key)) continue;
             let playable = false;
+            let answered = false;
             try {
               const media = await audioRequest<AudioMedia>(request, { action: "media", instance, jid: entry.chat.jid, id: entry.message.id });
               if (version !== run.current) return;
@@ -94,29 +107,47 @@ export default function EvolutionAudios({ active, instance, request, onOpenConve
                 playable = await canDecodeAudio(converted);
                 entry.converted = playable;
               }
-            } catch { /* One failed file must not hide other available audio. */ }
+              answered = true;
+            } catch { /* Timeouts are retried on the next run instead of being marked unavailable. */ }
             if (version !== run.current) return;
-            const key = keyOf(entry);
             attempted.current.add(key);
-            setChecked(value => value + 1);
             if (playable) {
               try {
                 const saved = await audioRequest<{ saved: boolean; id: string }>(request, { action: "confirm_audio", instance, jid: entry.chat.jid, id: entry.message.id, convert: Boolean(entry.converted) }, 30000);
                 if (!saved.saved || saved.id !== entry.message.id) throw new Error("O salvamento deste áudio não foi confirmado.");
+                setChecked(value => value + 1);
               } catch { attempted.current.delete(key); if (version === run.current) setSaveError("Alguns áudios estão disponíveis, mas não foi possível confirmar o salvamento permanente. Verifique novamente antes de sair."); }
               if (version !== run.current) return;
               confirmed.current.add(key);
               setEntries(current => [...new Map([...current, entry].map(item => [keyOf(item), item])).values()]);
-            } else setUnavailable(value => value + 1);
+            } else if (answered) {
+              try { await audioRequest(request, { action: "mark_audio_unavailable", instance, jid: entry.chat.jid, id: entry.message.id }, 30000); } catch { /* Checked again on the next run. */ }
+              setChecked(value => value + 1); setUnavailable(value => value + 1);
+            } else skipped++;
           }
         };
-        await Promise.all([worker(), worker()]);
+        await Promise.all([worker(), worker(), worker(), worker()]);
         if (version !== run.current) break;
-        next.current++;
-        if (next.current > batch.pages) { setFinished(true); break; }
+        setScanPage(value => value + 1);
+        if (!batch.next) break;
+        cursor = batch.next;
+      }
+      if (version === run.current) {
+        await refreshStatus();
+        setFinished(skipped === 0);
+        if (skipped) setError(`${skipped} áudios não responderam a tempo. Clique em "Continuar verificação" para tentar novamente.`);
       }
     } catch (e) { if (version === run.current) setError(e instanceof Error ? e.message : "Não foi possível verificar os áudios. Tente novamente."); }
     finally { busy.current = false; setRunning(false); setStopping(false); }
+  };
+  const recheckUnavailable = async () => {
+    if (busy.current || !window.confirm("Verificar novamente todos os áudios marcados como indisponíveis? Nenhuma mensagem será apagada.")) return;
+    try {
+      await audioRequest(request, { action: "reset_unavailable_audios", instance, confirm: true }, 30000);
+      attempted.current = new Set(confirmed.current);
+      await refreshStatus();
+      void verify();
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível liberar a nova verificação."); }
   };
   const remove = (entry: Entry) => {
     const key = keyOf(entry);
@@ -132,9 +163,9 @@ export default function EvolutionAudios({ active, instance, request, onOpenConve
   return <section aria-label="Áudios disponíveis das conversas" className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="font-semibold flex items-center gap-2"><Mic className="h-5 w-5 text-primary" />Áudios disponíveis · {entries.length}</h3>
-      {running ? <Button variant="outline" disabled={stopping} onClick={() => { run.current++; setStopping(true); }}><Square className="h-4 w-4 mr-2" />{stopping ? "Encerrando verificação…" : "Parar verificação"}</Button> : <Button variant="outline" disabled={!instance || (finished && !saveError) || loadingSaved} onClick={() => void verify()}><Mic className="h-4 w-4 mr-2" />{checked ? "Continuar verificação" : "Verificar áudios"}</Button>}
+      {running ? <Button variant="outline" disabled={stopping} onClick={() => { run.current++; setStopping(true); }}><Square className="h-4 w-4 mr-2" />{stopping ? "Encerrando verificação…" : "Parar verificação"}</Button> : <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!instance || (finished && !saveError) || loadingSaved} onClick={() => void verify()}><Mic className="h-4 w-4 mr-2" />{checked ? "Continuar verificação" : "Verificar áudios"}</Button>{finished && unavailable > 0 && <Button variant="ghost" onClick={() => void recheckUnavailable()}>Reverificar indisponíveis</Button>}</div>}
     </div>
-    {total !== null && <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{running && <Loader2 className="h-4 w-4 animate-spin shrink-0" />}{checked}/{total} verificados · {unavailable} indisponíveis{finished ? " · Verificação concluída" : ` · Verificando página ${scanPage}/${scanPages}`}</p>}
+    {total !== null && <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{running && <Loader2 className="h-4 w-4 animate-spin shrink-0" />}{checked}/{total} verificados · {entries.length} disponíveis · {unavailable} indisponíveis{finished ? " · Verificação concluída" : running ? ` · Verificando lote ${scanPage} · faltam ${Math.max(0, total - checked)}` : ` · Faltam ${Math.max(0, total - checked)} — a verificação continua de onde parou`}</p>}
     <div className="flex flex-wrap items-end gap-3">
       <label className="space-y-1 min-w-0 flex-1 sm:flex-none"><span className="text-sm">Data inicial</span><Input type="date" aria-label="Data inicial dos áudios" value={startDate} onChange={e => { setStartDate(e.target.value); setPage(1); }} className="w-full sm:w-44" /></label>
       <label className="space-y-1 min-w-0 flex-1 sm:flex-none"><span className="text-sm">Data final</span><Input type="date" aria-label="Data final dos áudios" value={endDate} onChange={e => { setEndDate(e.target.value); setPage(1); }} className="w-full sm:w-44" /></label>
