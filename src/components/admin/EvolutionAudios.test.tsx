@@ -26,3 +26,38 @@ it("percorre todas as páginas somente por clique, exclui indisponíveis e abre 
   fireEvent.click(screen.getByRole("button", { name: "Ir para conversa" }));
   expect(open).toHaveBeenCalledWith(chat);
 });
+
+it("mostra os 45 áudios já confirmados enquanto verifica a página 7 e continua até a página 8", async () => {
+  const chat = { jid: "contact@lid", name: "Contato", phone: null, unread: 0, last: null };
+  const entries = Array.from({ length: 45 }, (_, index) => ({ chat, message: { id: `audio-${index + 1}`, kind: "audio" as const, fromMe: false, timestamp: 100, sender: "", seconds: 1, text: "" } }));
+  let resume: ((value: unknown) => void) | undefined;
+  const request = vi.fn(async (body: any) => {
+    if (body.action === "audios") {
+      if (body.page === 7) return new Promise(resolve => { resume = resolve; });
+      return { results: body.page === 1 ? entries : [], pages: 8, total: 45 };
+    }
+    return { available: true, mime: "audio/wav", base64: body.id };
+  });
+  decode.mockResolvedValue(true);
+  render(<EvolutionAudios active instance="source" request={request as any} onOpenConversation={vi.fn()} renderPlayer={({ message }) => <span>{message.id}</span>} />);
+  fireEvent.click(screen.getByRole("button", { name: "Verificar áudios" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Verificando página 7/8"));
+  expect(screen.getByText("Áudios disponíveis · 45")).toBeInTheDocument();
+  expect(screen.getByText("audio-1")).toBeInTheDocument();
+  for (let index = 0; index < 4; index++) fireEvent.click(screen.getAllByRole("button", { name: "Próxima" })[0]);
+  expect(screen.getByText("audio-45")).toBeInTheDocument();
+  resume?.({ results: [], pages: 8, total: 45 });
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Verificação concluída"));
+  expect(request).toHaveBeenCalledWith({ action: "audios", instance: "source", page: 8 });
+  expect(screen.getByText("audio-45")).toBeInTheDocument();
+});
+
+it("não solicita conversão de um arquivo que o Evolution informou estar indisponível", async () => {
+  const chat = { jid: "contact@lid", name: "Contato", phone: null, unread: 0, last: null };
+  const request = vi.fn(async (body: any) => body.action === "audios" ? { results: [{ chat, message: { id: "missing", kind: "audio", timestamp: 100 } }], pages: 1, total: 1 } : { available: false });
+  decode.mockResolvedValue(false);
+  render(<EvolutionAudios active instance="source" request={request as any} onOpenConversation={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Verificar áudios" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Verificação concluída"));
+  expect(request.mock.calls.filter(([body]) => body.action === "media")).toHaveLength(1);
+});
