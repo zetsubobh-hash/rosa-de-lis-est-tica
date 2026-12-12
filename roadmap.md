@@ -1,4 +1,5 @@
-- [ ] Corrigir o fluxo existente de recuperação de áudio/imagem, guardar originais em storage privado, testar falhas e verificar limitações de persistência do container.
+- [x] Corrigir o fluxo existente recuperando diretamente do Evolution pelo ID/chave original; guardar arquivos imutáveis no storage privado, converter áudio separadamente e tratar falhas sem modificar mensagens. 57 testes locais e 11 testes da função passaram; função publicada e acesso inválido rejeitado com 401.
+- [ ] Conferir mídia real e persistência após reinício do container Evolution: sessão real do Walliston e configuração/acesso ao container não disponíveis. Recuperação por API implementada; nenhum container reiniciado ou registro original modificado.
 - [x] Permitir edição manual do aviso de conexão por Walliston com Salvar aviso; outros admins somente leem. Doze testes passaram, políticas restritivas conferidas e guia Lis publicado; sessão real indisponível.
 - [x] Liberar QR Code da instância configurada para Jaqueline, sem acesso à API, status ou desconexão; treze testes passaram e funções publicadas. Leitura real do QR pelo celular não conferida: sessão externa indisponível.
 - [x] Restringir configuração da API e consulta de status ao master, incluindo instâncias nas campanhas; aviso interno fiel ao funcionamento, sem desconxão automática. Cinquenta testes passaram e permissões de Jaqueline/Walliston conferidas em transação sem modificar dados reais.
@@ -10,7 +11,7 @@
 - [x] Permitir consultar a auditoria por data inicial/final, incluindo dias anteriores; testes de consulta aprovados. Conferência com Walliston conectado indisponível por autenticação externa.
 - [x] Ampliar Visão da Jaqueline para o painel administrativo real em modo somente leitura, exclusivo do master, preservando navegação e leituras; 16 testes passaram e navegação conferida em computador/celular com dados simulados.
 - [ ] Conferir a visão completa da Jaqueline com Walliston conectado: autenticação externa não disponibiliza sessão real neste ambiente.
-- [ ] Corrigir recuperação e reprodução de áudio das conversas; verificar a mensagem que falhou e preservar todo o histórico.
+- [x] Corrigir recuperação e reprodução de áudio das conversas preservando todo o histórico; armazenamento privado, conversão separada e fallback por chave original testados. Conferência com mensagem real segue pendente na tarefa acima.
 - [x] Corrigir busca por celular completo/parcial nas conversas e busca geral, ignorando pontuação e diferenças do nono dígito no Evolution; 39 testes passaram, consultas reais encontraram resultados, função publicada e fluxo simulado conferido em computador/celular. Conferência com Walliston conectado indisponível pela autenticação externa.
 - [x] Adicionar lista de mensagens excluídas e restauração individual exclusiva de Walliston, preservando conteúdo e instância; 32 testes passaram, funções publicadas e botão conferido com mensagem simulada em computador/celular, sem alterar mensagens reais.
 - [ ] Conferir restauração com mensagem real na conta de Walliston: autenticação externa não permite sessão de teste; restauração real não executada.

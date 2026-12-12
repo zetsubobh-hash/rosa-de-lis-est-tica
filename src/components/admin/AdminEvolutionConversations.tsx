@@ -78,6 +78,7 @@ function MessageMedia({ message, jid, instance }: { message: Message; jid: strin
   const [isThumbnail, setIsThumbnail] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
   const active = useRef(true);
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
@@ -87,24 +88,26 @@ function MessageMedia({ message, jid, instance }: { message: Message; jid: strin
     // click. Leave native controls usable instead of treating that as failure.
     void audio.current?.play().catch(() => {});
   }, [source, message.kind]);
-  const load = async () => {
-    setLoading(true); setError("");
+  const load = async (convert = false) => {
+    setLoading(true); setError(""); setWarning("");
     try {
-      const media = await request<{ available: boolean; mime?: string; base64?: string; isThumbnail?: boolean; error?: string }>({ action: "media", jid, id: message.id, ...(instance ? { instance } : {}) });
+      const needsConversion = message.kind === "audio" && (convert || document.createElement("audio").canPlayType('audio/ogg; codecs="opus"') === "");
+      const media = await request<{ available: boolean; mime?: string; base64?: string; isThumbnail?: boolean; error?: string; warning?: string }>({ action: "media", jid, id: message.id, ...(instance ? { instance } : {}), ...(needsConversion ? { convert: true } : {}) });
       if (!media.available || !media.mime || !media.base64) throw new Error(media.error || "Este arquivo não está mais disponível no WhatsApp.");
-      if (active.current) { setSource(`data:${media.mime};base64,${media.base64}`); setIsThumbnail(Boolean(media.isThumbnail)); }
+      if (active.current) { setSource(`data:${media.mime};base64,${media.base64}`); setIsThumbnail(Boolean(media.isThumbnail)); setWarning(media.warning || ""); }
     } catch (e) { if (active.current) setError(e instanceof Error ? e.message : "Não foi possível abrir a mídia"); }
     finally { if (active.current) setLoading(false); }
   };
   return <div className="space-y-2">
     {source ? (message.kind === "image" || message.kind === "sticker") ? <div className="space-y-1"><img src={source} alt={message.text || "Imagem da conversa"} className="max-h-96 max-w-full rounded object-contain" />{isThumbnail && <p className="text-[11px] text-muted-foreground">Prévia salva na conversa (arquivo original indisponível no WhatsApp)</p>}</div> : message.kind === "video" ? <video controls src={source} className="max-h-96 max-w-full rounded" preload="metadata" />
       : message.kind === "document" ? <Button asChild variant="outline" size="sm"><a href={source} download="documento"><FileDown className="h-4 w-4 mr-2" />Baixar documento</a></Button>
-      : <div className="w-72 max-w-full space-y-2"><audio ref={audio} aria-label="Áudio da conversa" controls src={source} className="w-full max-w-full" preload="auto" onError={() => setError("O navegador não conseguiu reproduzir este áudio. Tente abrir novamente ou baixe o arquivo.")} /><div className="flex flex-wrap gap-2"><Button asChild variant="ghost" size="sm"><a href={source} download={`audio-${message.id}`}><FileDown className="h-4 w-4 mr-2" />Baixar áudio</a></Button>{error && <Button variant="outline" size="sm" disabled={loading} onClick={() => { setSource(""); void load(); }}>Tentar novamente</Button>}</div></div> :
-      <Button variant="outline" size="sm" disabled={loading} onClick={load} className="max-w-full whitespace-normal h-auto min-h-9 py-2 gap-2">
+      : <div className="w-72 max-w-full space-y-2"><audio ref={audio} aria-label="Áudio da conversa" controls src={source} className="w-full max-w-full" preload="auto" onError={() => setError("O navegador não conseguiu reproduzir este áudio. Tente abrir novamente ou baixe o arquivo.")} /><div className="flex flex-wrap gap-2"><Button asChild variant="ghost" size="sm"><a href={source} download={`audio-${message.id}`}><FileDown className="h-4 w-4 mr-2" />Baixar áudio</a></Button>{error && <Button variant="outline" size="sm" disabled={loading} onClick={() => { setSource(""); void load(true); }}>Tentar novamente</Button>}</div></div> :
+      <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()} className="max-w-full whitespace-normal h-auto min-h-9 py-2 gap-2">
         {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : message.kind === "audio" ? <Mic className="h-4 w-4 shrink-0" /> : message.kind === "video" ? <Play className="h-4 w-4 shrink-0" /> : message.kind === "document" ? <FileDown className="h-4 w-4 shrink-0" /> : <ImageIcon className="h-4 w-4 shrink-0" />}
         {message.kind === "audio" ? `Ouvir áudio${message.seconds ? ` · ${message.seconds}s` : ""}` : message.kind === "video" ? "Abrir vídeo" : message.kind === "sticker" ? "Abrir figurinha" : message.kind === "document" ? "Carregar documento" : "Abrir imagem"}
       </Button>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    {warning && <p role="status" className="text-xs text-muted-foreground">{warning}</p>}
   </div>;
 }
 

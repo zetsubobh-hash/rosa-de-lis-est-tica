@@ -1,4 +1,4 @@
-import { EvolutionRequestError } from "./helpers.ts";
+import { recoverableMediaError } from "./helpers.ts";
 
 type Media = { base64: string; mimetype: string };
 type ProviderCall = (path: string, body: object) => Promise<any>;
@@ -70,15 +70,13 @@ export async function readStoredMedia(record: any, call: ProviderCall, download:
         const saved = await download(value.mediaUrl, String(value.mimetype || mime));
         if (saved) return saved;
       } catch (error) {
-        if (!(error instanceof EvolutionRequestError) || ![400, 404, 410].includes(error.status)) throw error;
-        diag?.push(`storage_url:${error.reason}`);
+        if (!recoverableMediaError(error, "storage_url", diag)) throw error;
       }
     }
   } catch (error) {
-    if (error instanceof EvolutionRequestError) diag?.push(`storage:${error.reason}`);
     // Installations without S3 still use the WhatsApp decoder; authorization and
     // server errors must never be disguised as an expired file.
-    if (!(error instanceof EvolutionRequestError) || ![400, 404, 410].includes(error.status)) throw error;
+    if (!recoverableMediaError(error, "storage", diag)) throw error;
   }
   return null;
 }

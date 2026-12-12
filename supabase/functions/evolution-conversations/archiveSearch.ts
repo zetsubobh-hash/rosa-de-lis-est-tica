@@ -5,7 +5,7 @@ import { archivedChat, listActiveChats, phoneSearchVariants } from "./archiveMan
 export async function searchArchivedMessages(db: any, instance: string, search: string, page: number) {
   if (phoneSearchVariants(search).length) {
     const result = await listActiveChats(db, instance, search, page);
-    return { results: result.chats.map(chat => ({ chat, message: chat.last })), total: result.total, pages: result.pages, mode: "phone" };
+    return { results: result.chats.map((chat: ReturnType<typeof archivedChat>) => ({ chat, message: chat.last })), total: result.total, pages: result.pages, mode: "phone" };
   }
   const pattern = messageSearchPattern(search);
   if (!pattern) return { results: [], total: 0, pages: 1 };

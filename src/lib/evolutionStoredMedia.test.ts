@@ -12,6 +12,24 @@ beforeEach(() => vi.stubGlobal("AbortSignal", { timeout: () => new AbortControll
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Imagens salvas no Evolution", () => {
+  it("continua no decodificador depois de timeout ou erro de servidor no S3", async () => {
+    const diag: string[] = [];
+    const timeout = new Error("Timeout"); timeout.name = "TimeoutError";
+    expect(await readStoredMedia(record, vi.fn().mockRejectedValue(timeout), vi.fn().mockResolvedValue(null), diag)).toBeNull();
+    const decoder = vi.fn().mockRejectedValueOnce(new EvolutionRequestError(500)).mockResolvedValueOnce({ data: { data: { base64: "T2dnUw==", mimetype: "audio/ogg" } } });
+    expect(await readMedia({ key: { ...record.key, fromMe: false }, message: { audioMessage: { mediaKey: "AQID" } } }, decoder, diag)).toMatchObject({ base64: "T2dnUw==" });
+    expect(diag).toContain("storage:TimeoutError");
+    expect(decoder.mock.calls[0][0].message.key).toEqual({ id: "wa-photo-123", remoteJid: "5511999999999@s.whatsapp.net", fromMe: false });
+  });
+  it("solicita conversão somente quando necessária, sem modificar o registro", async () => {
+    const audio = { key: { ...record.key, fromMe: false }, message: { audioMessage: { mimetype: "audio/ogg", mediaKey: [1, 2, 3] } } };
+    const before = JSON.stringify(audio);
+    const call = vi.fn().mockResolvedValue({ base64: "SUQzBA==", mimetype: "audio/mpeg" });
+    await readMedia(audio, call, [], true);
+    expect(call.mock.calls[0][0].convertToMp4).toBe(true);
+    expect(call.mock.calls[0][0].message.message.audioMessage.mediaKey).toEqual({ 0: 1, 1: 2, 2: 3 });
+    expect(JSON.stringify(audio)).toBe(before);
+  });
   it("recupera áudio original quando o conversor MP4 do Evolution falha", async () => {
     const audio = { key: record.key, message: { audioMessage: { mimetype: "audio/ogg", mediaKey: "AQID" } } };
     const call = vi.fn().mockImplementation(async body => {

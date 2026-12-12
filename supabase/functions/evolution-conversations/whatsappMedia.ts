@@ -100,6 +100,7 @@ export function detectedAudioMime(bytes: Uint8Array): string | null {
   if (bytes.length < 4) return null;
   const head4 = new TextDecoder().decode(bytes.subarray(0, 4));
   if (head4 === "OggS") return "audio/ogg";
+  if (bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0) return "audio/aac";
   if (head4 === "ID3\x03" || head4 === "ID3\x04" || head4.startsWith("ID3") || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return "audio/mpeg";
   if (bytes.length >= 12 && head4 === "RIFF" && new TextDecoder().decode(bytes.subarray(8, 12)) === "WAVE") return "audio/wav";
   if (bytes.length >= 8 && new TextDecoder().decode(bytes.subarray(4, 8)) === "ftyp") return "audio/mp4";

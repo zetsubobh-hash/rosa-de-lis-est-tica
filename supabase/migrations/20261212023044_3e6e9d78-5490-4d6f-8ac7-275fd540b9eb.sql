@@ -1,0 +1,1 @@
+CREATE POLICY "WhatsApp originals are served only by the authorized media function" ON storage.objects AS RESTRICTIVE FOR ALL TO anon, authenticated USING (bucket_id <> 'whatsapp-media') WITH CHECK (bucket_id <> 'whatsapp-media');

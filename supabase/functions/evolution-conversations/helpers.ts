@@ -63,7 +63,7 @@ export function collectionRecords(payload: any, key: "chats" | "contacts"): any[
 }
 
 // Database JSON can serialize protobuf byte fields as Buffers or numeric maps.
-// Baileys expects base64 strings when these fields cross the HTTP boundary.
+// Normalize bytes first; readMedia sends canonical numeric maps to Evolution.
 export function mediaRequest(record: any) {
   const byteFields = new Set(["mediaKey", "fileSha256", "fileEncSha256", "jpegThumbnail", "streamingSidecar"]);
   const message = JSON.parse(JSON.stringify(messageContent(record.message)), (key, value) => {
@@ -94,7 +94,19 @@ export function providerMediaFailure(text: string): string {
   return "unknown";
 }
 
-export async function readMedia(record: any, call: (body: object) => Promise<any>, diag?: string[]) {
+export function recoverableMediaError(error: unknown, stage: string, diag?: string[]) {
+  if (error instanceof EvolutionRequestError) {
+    diag?.push(`${stage}:${error.reason}:${error.status}`);
+    return ![401, 403].includes(error.status);
+  }
+  if (error instanceof Error && ["TimeoutError", "AbortError", "TypeError"].includes(error.name)) {
+    diag?.push(`${stage}:${error.name}`);
+    return true;
+  }
+  return false;
+}
+
+export async function readMedia(record: any, call: (body: object) => Promise<any>, diag?: string[], convert = false) {
   const request = mediaRequest(record);
   // Evolution turns byte objects into Uint8Array, but does not decode base64
   // mediaKey strings. Canonical numeric maps work for base64, Buffer and array
@@ -108,16 +120,20 @@ export async function readMedia(record: any, call: (body: object) => Promise<any
   const nativeRequest = { ...request, message: { ...request.message, message: nativeMessage }, convertToMp4: false };
   // Original audio must not depend on ffmpeg. Key-only lookup lets Evolution
   // retrieve its own current record and perform its WhatsApp re-upload fallback.
-  const attempts = [nativeRequest, { message: { key: record.key }, convertToMp4: false }];
-  if (request.convertToMp4) attempts.push({ ...nativeRequest, convertToMp4: true });
+  const attempts = convert
+    ? [{ ...nativeRequest, convertToMp4: true }, { message: { key: record.key }, convertToMp4: true }]
+    : Object.keys(nativeMessage).length
+      ? [nativeRequest, { message: { key: record.key }, convertToMp4: false }]
+      : [{ message: { key: record.key }, convertToMp4: false }];
   for (const body of attempts) {
     try {
       const result = await call(body);
-      const media = result?.data || result;
+      let media = result;
+      for (let i = 0; i < 5 && media && typeof media.base64 !== "string"; i++) media = media.data || media.response || media.result;
       if (typeof media?.base64 === "string" && media.base64.trim()) return media;
+      diag?.push("decoder:empty_response");
     } catch (error) {
-      if (error instanceof EvolutionRequestError) diag?.push(`decoder:${error.reason}`);
-      if (!(error instanceof EvolutionRequestError) || ![400, 404, 410].includes(error.status)) throw error;
+      if (!recoverableMediaError(error, "decoder", diag)) throw error;
     }
   }
   return null;

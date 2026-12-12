@@ -1,12 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { mediaObjectPath, readSavedMedia, saveRecoveredMedia, validatedMedia } from "./mediaPersistence.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { isArchiveServiceRequest } from "../_shared/archiveImport.ts";
 import { conversationRequestSchema } from "./requestSchema.ts";
 import { listArchivedImages, searchArchivedMessages } from "./archiveSearch.ts";
 import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessages, restoreArchivedMessage } from "./archiveManagement.ts";
 import { readStoredMedia, downloadStoredMedia } from "./storedMedia.ts";
-import { downloadAndDecryptWhatsAppMedia, extractSavedThumbnail } from "./whatsappMedia.ts";
-import { canReadConversations, messageRecord, messageRecords, readMedia, EvolutionRequestError, providerMediaFailure, conversationRecord, mergeConversation, collectionRecords, hasNextMessagePage, messageSearchPattern, profilePictureFromRecord } from "./helpers.ts";
+import { downloadAndDecryptWhatsAppMedia, extractSavedThumbnail, whatsappMediaDescriptor } from "./whatsappMedia.ts";
+import { canReadConversations, messageRecord, messageRecords, readMedia, recoverableMediaError, EvolutionRequestError, providerMediaFailure, conversationRecord, mergeConversation, collectionRecords, hasNextMessagePage, messageSearchPattern, profilePictureFromRecord } from "./helpers.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -22,6 +23,7 @@ Deno.serve(async (req) => {
     if (!url || !anon || !service) return json({ error: "Serviço indisponível" }, 503);
     const auth = req.headers.get("Authorization");
     const db = createClient(url, service);
+    const mediaStorage = createClient(url, service, { global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(15000) }) } }).storage;
     const cronToken = req.headers.get("x-cron-secret");
     const cronCheck = cronToken ? await db.rpc("verify_cron_secret", { _token: cronToken }) : { data: false, error: null };
     const serviceCaller = !cronCheck.error && cronCheck.data === true;
@@ -68,10 +70,12 @@ Deno.serve(async (req) => {
     if (!source) return json({ error: "Instância não encontrada. Selecione uma instância salva." }, 400);
     const base = source.base;
     const instance = encodeURIComponent(source.name);
+    const deadline = input.action === "media" ? Date.now() + 85_000 : Infinity;
     const call = async (path: string, body: object) => {
       if (!source.apiKey) throw new Error("Histórico preservado. Esta instância não tem conexão configurada para consultar o Evolution.");
+      if (Date.now() >= deadline) throw new DOMException("Tempo de recuperação esgotado", "TimeoutError");
       const response = await fetch(`${base}/${path}/${instance}`, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(30000),
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(Math.min(input.action === "media" ? 20000 : 30000, Math.max(1, deadline - Date.now()))),
         headers: { apikey: source.apiKey, "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const text = await response.text();
@@ -81,7 +85,7 @@ Deno.serve(async (req) => {
         console.error("Evolution conversations request failed", path, response.status, reason);
         throw new EvolutionRequestError(response.status, reason);
       }
-      try { return JSON.parse(text); } catch { throw new Error("Resposta inválida do Evolution"); }
+      try { return JSON.parse(text); } catch { throw new EvolutionRequestError(502, "invalid_response"); }
     };
     const archiveInstance = source.key;
     const saveChats = async (raw: any[], isMessage = false) => {
@@ -193,18 +197,29 @@ Deno.serve(async (req) => {
       return json({ messages: (data || []).map(r => r.content).sort((a: any, b: any) => a.timestamp - b.timestamp),
         hasMore: input.page * 50 < (count || 0), total: count || 0, searching: Boolean(pattern) });
     }
-    const { data: ownedMessage, error: ownedError } = await db.from("evolution_message_archive").select("message_id")
+    const { data: ownedMessage, error: ownedError } = await db.from("evolution_message_archive").select("message_id,content")
       .eq("instance", archiveInstance).eq("jid", input.jid).eq("message_id", input.id).is("deleted_at", null).maybeSingle();
     if (ownedError || !ownedMessage) return json({ error: "Mensagem não encontrada nesta instância e conversa" }, 404);
-    const payload = await call("chat/findMessages", {
-      where: { key: { remoteJid: input.jid, ...(input.action === "media" ? { id: input.id } : {}) } },
-      page: 1, offset: 1,
-    });
-    const records = messageRecords(payload);
-    const record = records.find(r => r.key?.id === input.id && r.key?.remoteJid === input.jid);
-    if (!record) return json({ error: "Mensagem não encontrada nesta conversa" }, 404);
-    const normalized = messageRecord(record);
-    if (!["audio", "image", "video", "sticker", "document"].includes(normalized.kind)) return json({ error: "Esta mensagem não contém um arquivo" }, 400);
+    const diag: string[] = [];
+    const started = Date.now();
+    const kind = String(ownedMessage.content?.kind || "");
+    if (!["audio", "image", "video", "sticker", "document"].includes(kind)) return json({ error: "Esta mensagem não contém um arquivo" }, 400);
+    const originalPath = await mediaObjectPath(archiveInstance, input.jid, input.id);
+    const browserPath = await mediaObjectPath(archiveInstance, input.jid, input.id, true);
+    const wantsConversion = input.action === "media" && input.convert && kind === "audio";
+    const saved = await readSavedMedia(mediaStorage, wantsConversion ? browserPath : originalPath, kind, diag);
+    if (saved) return json({ available: true, mime: saved.mimetype, base64: saved.base64, persisted: true });
+    const original = wantsConversion ? await readSavedMedia(mediaStorage, originalPath, kind, diag) : null;
+    // Use only server-owned keys, never keys supplied by the browser. A missing
+    // provider record must still permit Evolution's key-only recovery attempt.
+    let record: any = { key: { id: input.id, remoteJid: input.jid, fromMe: ownedMessage.content?.fromMe === true }, message: {} };
+    try {
+      const payload = await call("chat/findMessages", { where: { key: { remoteJid: input.jid, id: input.id } }, page: 1, offset: 1 });
+      const found = messageRecords(payload).find(r => r.key?.id === input.id && r.key?.remoteJid === input.jid);
+      if (found) record = { ...found, key: { ...record.key, ...found.key } };
+      else diag.push("lookup:message_missing");
+    } catch (error) { if (!recoverableMediaError(error, "lookup", diag)) throw error; }
+    diag.push(`key:id=${Boolean(record.key.id)},jid=${Boolean(record.key.remoteJid)},fromMe=${typeof record.key.fromMe === "boolean"},mediaKey=${Boolean(whatsappMediaDescriptor(record)?.mediaKey)}`);
     const resolve = async (host: string) => {
       const results = await Promise.allSettled([Deno.resolveDns(host, "A"), Deno.resolveDns(host, "AAAA")]);
       const ips = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
@@ -224,33 +239,46 @@ Deno.serve(async (req) => {
     };
     // Prefer Evolution's stored full-size file. Its WhatsApp URL may expire even
     // while the copy saved in Evolution/MinIO is still available.
-    const diag: string[] = [];
-    const stored = await readStoredMedia(record, call, (url, mime) => downloadStoredMedia(url, mime, resolve), diag);
-    // Next, decrypt directly from WhatsApp CDN with the message's mediaKey so
-    // Evolution container network/Baileys errors do not block valid media.
-    const direct = stored ? null : await downloadAndDecryptWhatsAppMedia(record, resolve, fetch, diag);
-    const decoded = stored || direct ? null : await readMedia(record, body => call("chat/getBase64FromMediaMessage", body), diag);
-    // Last resort for images: use the jpegThumbnail saved inside Evolution's message record.
-    const thumb = stored || direct || decoded ? null : extractSavedThumbnail(record);
-    const media = stored || direct || decoded || thumb;
+    const stage = async (name: string, work: () => Promise<any>) => {
+      try { return await work(); }
+      catch (error) { if (!recoverableMediaError(error, name, diag)) throw error; return null; }
+    };
+    const accept = (media: any) => media && validatedMedia(media, kind);
+    const boundedDownload: typeof fetch = (input, init) => Date.now() >= deadline
+      ? Promise.reject(new DOMException("Tempo de recuperação esgotado", "TimeoutError"))
+      : fetch(input, { ...init, signal: AbortSignal.timeout(Math.min(15000, Math.max(1, deadline - Date.now()))) });
+    const stored = original || accept(await stage("storage", () => readStoredMedia(record, call, (url, mime) => downloadStoredMedia(url, mime, resolve, boundedDownload), diag)));
+    const direct = stored ? null : accept(await stage("cdn", () => downloadAndDecryptWhatsAppMedia(record, resolve, boundedDownload, diag)));
+    const decoded = stored || direct ? null : accept(await stage("decoder", () => readMedia(record, body => call("chat/getBase64FromMediaMessage", body), diag)));
+    let full = stored || direct || decoded;
+    let persisted = full ? await saveRecoveredMedia(mediaStorage, originalPath, full, kind, diag) : false;
+    // Save the original before requesting conversion. Conversion never replaces it.
+    if (wantsConversion && full) {
+      const converted = accept(await stage("conversion", () => readMedia(record, body => call("chat/getBase64FromMediaMessage", body), diag, true)));
+      if (converted && ["audio/mp4", "audio/mpeg", "audio/wav"].includes(converted.mimetype)) {
+        persisted = await saveRecoveredMedia(mediaStorage, browserPath, converted, kind, diag);
+        full = converted;
+      } else diag.push("conversion:unavailable");
+    }
+    const thumb = full ? null : extractSavedThumbnail(record);
+    const media = full || thumb;
+    // Fixed diagnostic labels only: no phone, key material, base64, URL or content.
+    console.info("Evolution media recovery", JSON.stringify({ kind, elapsedMs: Date.now() - started, available: Boolean(media), persisted, stages: diag }));
     if (!media) {
-      console.warn("Evolution media unavailable", normalized.kind, diag.join(",") || "none");
-      const error = diag.includes("storage:storage_file_missing")
-        ? "O Evolution não encontrou a cópia deste arquivo no armazenamento. O registro da mensagem existe, mas o áudio ou a imagem não foi recuperado. Confira o armazenamento de mídias da instância."
-        : diag.some(reason => reason.includes("storage_schema_rejected"))
-          ? "O Evolution recusou a renovação do arquivo salvo por incompatibilidade na configuração de armazenamento da instância."
-          : "O servidor do Evolution não conseguiu entregar este arquivo, e o link do WhatsApp também falhou. A mensagem está salva, mas o arquivo ainda não foi recuperado.";
-      return json({ available: false, error });
+      const temporary = diag.some(label => /TimeoutError|AbortError|TypeError|provider_network_failed|fetch_err|dns_empty|:5\d\d/.test(label));
+      return json({ available: false, error: temporary
+        ? "A recuperação demorou demais ou a conexão com o Evolution falhou. Tente novamente; a mensagem continua salva."
+        : "A mídia original não está mais disponível nas fontes consultadas do Evolution e WhatsApp. A mensagem continua salva, mas não foi possível recuperar o arquivo. Peça o reenvio do áudio ou da imagem." });
     }
     const mime = String(media.mimetype || media.mimeType || "").split(";")[0].trim().toLowerCase();
-    const allowedMime = normalized.kind === "image" || normalized.kind === "sticker" ? /^image\/(jpeg|png|webp|gif)$/
-      : normalized.kind === "video" ? /^video\/(mp4|webm|quicktime)$/
-      : normalized.kind === "document" ? /^(application\/(pdf|msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-(excel|powerpoint))|text\/plain)$/
+    const allowedMime = kind === "image" || kind === "sticker" ? /^image\/(jpeg|png|webp|gif)$/
+      : kind === "video" ? /^video\/(mp4|webm|quicktime)$/
+      : kind === "document" ? /^(application\/(pdf|msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|vnd\.ms-(excel|powerpoint))|text\/plain)$/
       : /^audio\/(ogg|mpeg|mp4|aac|wav|webm|opus)$/;
     const base64 = String(media.base64 || "").replace(/^data:[^;]+;base64,/, "");
     if (!allowedMime.test(mime) || !base64 || !/^[A-Za-z0-9+/=\r\n]+$/.test(base64)) return json({ error: "Mídia indisponível ou formato não suportado" }, 422);
     if (base64.length > 28_000_000) return json({ error: "Arquivo muito grande para abrir no painel" }, 413);
-    return json({ available: true, mime, base64, isThumbnail: Boolean(thumb) });
+    return json({ available: true, mime, base64, isThumbnail: Boolean(thumb), persisted, warning: full && !persisted ? "Arquivo recuperado, mas não foi possível guardar a cópia permanente. Tente novamente." : wantsConversion && diag.includes("conversion:unavailable") ? "Não foi possível converter o áudio; o original foi preservado e pode ser baixado." : undefined });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Não foi possível abrir as conversas" }, 502);
   }
