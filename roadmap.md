@@ -60,3 +60,5 @@
 - [x] Corrigir Abrir conversa na busca geral: remover resultados que empurravam o contato para fora da tela, abrir histórico sem filtro e trazer o painel à área visível; regressão reproduzida e teste adicionado. Conferência real logada depende da sessão externa de Walliston.
 
 - [x] Adicionar exportação completa da conversa selecionada com visual WhatsApp e opção de mídias disponíveis; download HTML e nove páginas conferidos em computador/celular com dados de teste. Conferência com conversa real depende da sessão externa de Walliston.
+
+- [x] Facilitar busca de conversas no celular com contato/assunto separados, campos maiores e retorno à lista sem perder nome/página; seis testes passaram, busca e paginação conferidas em 320px, 390px e computador com dados simulados.

@@ -117,6 +117,13 @@ function MessageMedia({ message, jid, instance, onUnavailable, preferCompatible 
 
 export default function AdminEvolutionConversations() {
   const [tab, setTab] = useState("conversations");
+  const [searchMode, setSearchMode] = useState<"contacts" | "messages">("contacts");
+  const searchPanel = useRef<HTMLDivElement>(null);
+  const returnToConversations = () => {
+    setSelected(null);
+    setSearchMode("contacts");
+    requestAnimationFrame(() => searchPanel.current?.scrollIntoView?.({ block: "start", behavior: "auto" }));
+  };
   const [chats, setChats] = useState<Chat[]>([]);
   const [selected, setSelected] = useState<Chat | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -293,9 +300,25 @@ export default function AdminEvolutionConversations() {
     <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="conversations"><MessageCircle className="h-4 w-4 mr-2" />Conversas</TabsTrigger><TabsTrigger value="audios"><Mic className="h-4 w-4 mr-2" />Áudios</TabsTrigger></TabsList></Tabs>
     <div hidden={tab !== "audios"}><EvolutionAudios key={instanceKey} active={tab === "audios"} instance={instanceKey} request={request} onOpenConversation={openConversation} /></div>
     <div hidden={tab !== "conversations"} className="space-y-4">
-    <EvolutionDeletedMessages key={instanceKey} instance={instanceKey} request={request} revision={refresh} onRestored={() => { setRefresh(r => r + 1); setMessageRefresh(r => r + 1); }} />
-    <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto ou celular em todas as conversas" placeholder="Buscar assunto ou celular em todas as conversas" value={globalSearch} onChange={e => setGlobalSearch(e.target.value.slice(0, 100))} className="pl-9 pr-10" />{globalSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca geral" onClick={() => { setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1); }} className="absolute right-1 top-1.5 h-7 w-7"><X className="w-4 h-4" /></Button>}</div>
-    {globalQuery && <section aria-label="Resultados da busca geral" className="space-y-3 border-y border-border py-3">
+    <div ref={searchPanel} className={`${selected ? "hidden md:block" : "block"} space-y-3 scroll-mt-20`}>
+      <div className="grid grid-cols-2 gap-2 md:hidden" aria-label="Tipo de busca">
+        <Button className="h-auto min-h-11 min-w-0 px-2 text-xs sm:text-sm whitespace-normal" variant={searchMode === "contacts" ? "default" : "outline"} aria-pressed={searchMode === "contacts"} onClick={() => setSearchMode("contacts")}><UserRound className="h-4 w-4 shrink-0 mr-1" />Buscar contato</Button>
+        <Button className="h-auto min-h-11 min-w-0 px-2 text-xs sm:text-sm whitespace-normal" variant={searchMode === "messages" ? "default" : "outline"} aria-pressed={searchMode === "messages"} onClick={() => setSearchMode("messages")}><MessageCircle className="h-4 w-4 shrink-0 mr-1" />Buscar mensagem</Button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className={`${searchMode === "contacts" ? "block" : "hidden md:block"} space-y-1.5`}>
+          <label htmlFor="whatsapp-contact-search" className="text-sm font-semibold">Nome ou telefone do contato</label>
+          <div className="relative"><Search className="absolute left-3 top-3.5 w-5 h-5 text-muted-foreground" /><Input id="whatsapp-contact-search" aria-label="Buscar conversa por nome ou número" placeholder="Digite o nome ou parte do telefone" value={search} onChange={e => setSearch(e.target.value.slice(0, 100))} className="h-12 pl-10 pr-12 text-base" enterKeyHint="search" autoComplete="off" />{search && <Button variant="ghost" size="icon" aria-label="Limpar busca de contato" onClick={() => { setSearch(""); setQuery(""); setPage(1); }} className="absolute right-1 top-1 h-10 w-10"><X className="w-5 h-5" /></Button>}</div>
+          <p className="text-xs text-muted-foreground">Busca em todas as conversas da instância selecionada.</p>
+        </div>
+        <div className={`${searchMode === "messages" ? "block" : "hidden md:block"} space-y-1.5`}>
+          <label htmlFor="whatsapp-global-search" className="text-sm font-semibold">Assunto nas mensagens</label>
+          <div className="relative"><Search className="absolute left-3 top-3.5 w-5 h-5 text-muted-foreground" /><Input id="whatsapp-global-search" aria-label="Buscar assunto ou celular em todas as conversas" placeholder="Digite uma palavra ou telefone" value={globalSearch} onChange={e => setGlobalSearch(e.target.value.slice(0, 100))} className="h-12 pl-10 pr-12 text-base" enterKeyHint="search" autoComplete="off" />{globalSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca geral" onClick={() => { setGlobalSearch(""); setGlobalQuery(""); setGlobalPage(1); }} className="absolute right-1 top-1 h-10 w-10"><X className="w-5 h-5" /></Button>}</div>
+          <p className="text-xs text-muted-foreground">Encontre uma mensagem sem abrir cada conversa.</p>
+        </div>
+      </div>
+    </div>
+    {globalQuery && <section aria-label="Resultados da busca geral" className={`${searchMode === "messages" && !selected ? "block" : "hidden md:block"} space-y-3 border-y border-border py-3`}>
       <h3 className="text-sm font-semibold">{globalLoading ? "Buscando em todas as conversas…" : `${globalTotal} ${globalMode === "phone" ? "conversas encontradas" : "mensagens encontradas"} com “${globalQuery}”`}</h3>
       {globalError && <p role="alert" className="text-sm text-destructive">{globalError}</p>}
       {!globalLoading && !globalError && globalResults.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma mensagem encontrada no histórico salvo.</p>}
@@ -307,12 +330,11 @@ export default function AdminEvolutionConversations() {
           {message.text && <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{highlightParts(message.text, globalQuery).map((part, index) => part.match ? <mark key={index} className="bg-primary/25 text-inherit rounded-sm px-0.5">{part.text}</mark> : <span key={index}>{part.text}</span>)}</p>}
         </article>)}
       </div>
-      {globalPages > 1 && <div className="flex items-center justify-between gap-2"><Button variant="outline" size="sm" disabled={globalPage <= 1 || globalLoading} onClick={() => setGlobalPage(p => p - 1)}>Resultados anteriores</Button><span className="text-xs text-muted-foreground">{globalPage}/{globalPages}</span><Button variant="outline" size="sm" disabled={globalPage >= globalPages || globalLoading} onClick={() => setGlobalPage(p => p + 1)}>Mais resultados</Button></div>}
+      {globalPages > 1 && <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2"><Button className="h-auto min-h-11 whitespace-normal" variant="outline" size="sm" disabled={globalPage <= 1 || globalLoading} onClick={() => setGlobalPage(p => p - 1)}>Resultados anteriores</Button><span className="text-xs text-muted-foreground">{globalPage}/{globalPages}</span><Button className="h-auto min-h-11 whitespace-normal" variant="outline" size="sm" disabled={globalPage >= globalPages || globalLoading} onClick={() => setGlobalPage(p => p + 1)}>Mais resultados</Button></div>}
     </section>}
-    <div className="grid md:grid-cols-[minmax(220px,32%)_minmax(0,1fr)] border-y border-border min-h-[560px]">
+    <div className={`${searchMode === "contacts" || selected ? "grid" : "hidden md:grid"} md:grid-cols-[minmax(220px,32%)_minmax(0,1fr)] border-y border-border md:min-h-[560px]`}>
       <aside className={`${selected ? "hidden md:flex" : "flex"} flex-col min-w-0 md:border-r border-border`}>
-        <div className="relative m-3"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar conversa por nome ou número" placeholder="Nome ou número" value={search} onChange={e => setSearch(e.target.value.slice(0, 100))} className="pl-9" /></div>
-        <p className="px-3 pb-2 text-xs text-muted-foreground">{total} conversas</p>
+        <p className="px-3 py-3 text-sm text-muted-foreground">{total} conversas</p>
         <div className="max-h-[65vh] overflow-y-auto flex-1">
           {loadingChats ? <p className="p-4 text-muted-foreground" role="status">Carregando conversas…</p> : chatError ? <p role="alert" className="p-4 text-destructive text-sm">{chatError}</p> : chats.length === 0 ? <p className="p-4 text-muted-foreground text-sm">Nenhuma conversa encontrada no histórico do Evolution.</p> : chats.map(chat => <Button key={chat.jid} variant="ghost" onClick={() => openConversation(chat)} className={`w-full h-auto min-h-20 rounded-none justify-start px-3 py-3 border-b border-border whitespace-normal ${selected?.jid === chat.jid ? "bg-accent" : ""}`}>
             <ContactAvatar chat={chat} instance={instanceKey} onProfile={updateProfile} /><div className="text-left min-w-0 w-full space-y-1"><div className="font-semibold truncate">{chat.name}</div><div className="text-xs text-muted-foreground break-words">{phoneLabel(chat)}{chat.unread ? ` · ${chat.unread} não lidas` : ""}</div><div className="text-xs text-muted-foreground truncate">{chat.last?.text || (chat.last?.kind === "audio" ? "Áudio" : chat.last?.kind === "image" ? "Imagem" : chat.last?.kind === "video" ? "Vídeo" : chat.last?.kind === "sticker" ? "Figurinha" : chat.last?.kind === "document" ? "Documento" : "")}</div></div>
@@ -324,8 +346,8 @@ export default function AdminEvolutionConversations() {
         {selected ? <>
           <header className="p-3 border-b border-border space-y-2">
             <div className="flex justify-end"><EvolutionConversationExport key={`${instanceKey}-${selected.jid}`} chat={selected} instance={instanceKey} instanceName={instance} request={request} /></div>
-            <div className="flex items-center gap-2 min-w-0"><Button variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={() => setSelected(null)} className="md:hidden shrink-0"><ArrowLeft className="h-4 w-4" /></Button><ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} /><div className="min-w-0"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground break-words">{phoneLabel(selected)}</p></div></div>
-            <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto nesta conversa" placeholder="Buscar assunto nesta conversa" value={messageSearch} onChange={e => setMessageSearch(e.target.value.slice(0, 100))} className="pl-9 pr-9" />{messageSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca nesta conversa" onClick={() => setMessageSearch("")} className="absolute right-1 top-1.5 h-7 w-7"><X className="w-4 h-4" /></Button>}</div>
+            <div className="flex items-center gap-2 min-w-0"><Button variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={returnToConversations} className="md:hidden h-11 w-11 shrink-0"><ArrowLeft className="h-5 w-5" /></Button><ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} /><div className="min-w-0"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground break-words">{phoneLabel(selected)}</p></div></div>
+            <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto nesta conversa" placeholder="Buscar assunto nesta conversa" value={messageSearch} onChange={e => setMessageSearch(e.target.value.slice(0, 100))} className="h-12 pl-9 pr-12 text-base" enterKeyHint="search" />{messageSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca nesta conversa" onClick={() => setMessageSearch("")} className="absolute right-1 top-1 h-10 w-10"><X className="w-4 h-4" /></Button>}</div>
           </header>
           <div className="flex-1 max-h-[70vh] overflow-y-auto p-3 md:p-5 space-y-4">
             {hasMore && <div className="text-center"><Button variant="outline" size="sm" disabled={loadingMessages} onClick={loadMore}>{messageQuery ? "Carregar mais resultados" : "Carregar mais mensagens"}</Button></div>}
@@ -343,6 +365,7 @@ export default function AdminEvolutionConversations() {
         </> : <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground p-8"><MessageCircle className="w-10 h-10" /><p>Selecione uma conversa</p></div>}
       </div>
     </div>
+    <div className={selected ? "hidden md:block" : "block"}><EvolutionDeletedMessages key={instanceKey} instance={instanceKey} request={request} revision={refresh} onRestored={() => { setRefresh(r => r + 1); setMessageRefresh(r => r + 1); }} /></div>
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null); }}>
       <AlertDialogContent onEscapeKeyDown={event => { if (deleting) event.preventDefault(); }}><AlertDialogHeader><AlertDialogTitle>Excluir esta mensagem do app?</AlertDialogTitle><AlertDialogDescription>Apenas esta mensagem de {deleteTarget?.chat.name}, na instância {instance}, será retirada do histórico exibido no app. A mensagem no Evolution e no WhatsApp será preservada.</AlertDialogDescription></AlertDialogHeader>
         {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
