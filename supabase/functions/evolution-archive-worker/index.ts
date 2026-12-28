@@ -37,6 +37,7 @@ Deno.serve(async req => {
     }
     const selected = [...sources].filter(([key]) => !input.data.instance || key === input.data.instance);
     const results: string[] = [];
+    let importing = false, waiting = false;
     for (const [instance, source] of selected) {
       if (!source.enabled) {
         await db.from("evolution_archive_import_jobs").update({ connected: false, status: "complete", lock_until: null, lock_token: null }).eq("instance", instance);
@@ -57,10 +58,11 @@ Deno.serve(async req => {
       if (claimError) throw new Error("Archive lease unavailable");
       const job = jobs?.[0];
       if (!job) {
-        if (!connected) await db.rpc("arm_evolution_archive_retry");
+        if (!connected) waiting = true;
         continue;
       }
-      await db.rpc("arm_evolution_archive_retry");
+      importing = true;
+      await db.rpc("arm_evolution_archive_retry", { p_fast: true });
       const deadline = Date.now() + 35000;
       let saved = job.saved_count;
       try {
@@ -88,6 +90,8 @@ Deno.serve(async req => {
           .eq("instance", instance).eq("lock_token", job.lock_token);
       }
     }
+    // Disconnected instances are polled slowly; the fast pace is only for an import in progress.
+    if (importing || waiting) await db.rpc("arm_evolution_archive_retry", { p_fast: importing });
     await db.rpc("stop_evolution_archive_retry_if_drained");
     return json({ processed: results.length });
   } catch {

@@ -1615,7 +1615,7 @@ export type Database = {
         Returns: boolean
       }
       arm_evolution_archive_retry: {
-        Args: Record<PropertyKey, never>
+        Args: { p_fast?: boolean }
         Returns: undefined
       }
       audio_scan_status: {
