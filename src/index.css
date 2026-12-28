@@ -124,7 +124,7 @@
   }
 }
 
-/* WhatsApp-like archive presentation is scoped to the mobile conversation. */
+/* Shared WhatsApp-like archive presentation on desktop and mobile. */
 @layer components {
   .whatsapp-conversation {
     --wa-canvas: 35 25% 91%;
@@ -140,6 +140,25 @@
     --wa-ink: 0 0% 95%;
     --wa-time: 160 8% 72%;
   }
+  .whatsapp-conversation {
+    height: clamp(560px, 75vh, 1000px);
+    overflow: hidden;
+    background: hsl(var(--wa-canvas));
+  }
+  .whatsapp-conversation-header { background: hsl(var(--background)); }
+  .whatsapp-conversation .whatsapp-message-list {
+    max-height: none;
+    overscroll-behavior: contain;
+    background-image: radial-gradient(hsl(var(--wa-time) / 0.08) 0.7px, transparent 0.7px);
+    background-size: 16px 16px;
+  }
+  .whatsapp-conversation .whatsapp-message-list > :not([hidden]) ~ :not([hidden]) { margin-top: 0.375rem; }
+  .whatsapp-conversation .whatsapp-message { color: hsl(var(--wa-ink)); max-width: min(85%, 560px); padding: 0.375rem 0.625rem 0.125rem; }
+  .whatsapp-conversation .whatsapp-message-in { background: hsl(var(--wa-incoming)); border-top-left-radius: 0; }
+  .whatsapp-conversation .whatsapp-message-out { background: hsl(var(--wa-outgoing)); border-top-right-radius: 0; }
+  .whatsapp-conversation .whatsapp-message-text { font-size: 0.9375rem; line-height: 1.45; }
+  .whatsapp-conversation .whatsapp-message-time { color: hsl(var(--wa-time)); }
+  .whatsapp-day-label { background: hsl(var(--wa-incoming) / 0.94); color: hsl(var(--wa-time)); }
   @media (max-width: 767px) {
     .whatsapp-conversation {
       height: calc(100dvh - 7rem);
@@ -148,19 +167,6 @@
       border-radius: 0.75rem;
       background: hsl(var(--wa-canvas));
     }
-    .whatsapp-conversation-header { background: hsl(var(--background)); }
-    .whatsapp-message-list {
-      max-height: none;
-      overscroll-behavior: contain;
-      background-image: radial-gradient(hsl(var(--wa-time) / 0.08) 0.7px, transparent 0.7px);
-      background-size: 16px 16px;
-    }
-    .whatsapp-conversation .whatsapp-message-list > :not([hidden]) ~ :not([hidden]) { margin-top: 0.375rem; }
-    .whatsapp-conversation .whatsapp-message { color: hsl(var(--wa-ink)); max-width: 88%; padding: 0.375rem 0.625rem 0.125rem; }
-    .whatsapp-conversation .whatsapp-message-in { background: hsl(var(--wa-incoming)); border-top-left-radius: 0; }
-    .whatsapp-conversation .whatsapp-message-out { background: hsl(var(--wa-outgoing)); border-top-right-radius: 0; }
-    .whatsapp-conversation .whatsapp-message-text { font-size: 0.9375rem; line-height: 1.45; }
-    .whatsapp-conversation .whatsapp-message-time { color: hsl(var(--wa-time)); }
-    .whatsapp-day-label { background: hsl(var(--wa-incoming) / 0.94); color: hsl(var(--wa-time)); }
+    .whatsapp-conversation .whatsapp-message { max-width: 88%; }
   }
 }
