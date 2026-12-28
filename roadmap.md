@@ -58,3 +58,5 @@
 - [ ] Conferir a busca por assunto no painel de Walliston: bloqueado pela autenticação externa sem sessão de teste disponível.
 - [x] Adicionar busca geral por assunto em todas as conversas salvas, com contato, celular disponível, mensagem e paginação sem abrir conversas; 24 testes locais e 3 de validação passaram, funções publicadas e build OK. Conferência real logada indisponível pela autenticação externa de Walliston.
 - [x] Corrigir Abrir conversa na busca geral: remover resultados que empurravam o contato para fora da tela, abrir histórico sem filtro e trazer o painel à área visível; regressão reproduzida e teste adicionado. Conferência real logada depende da sessão externa de Walliston.
+
+- [x] Adicionar exportação completa da conversa selecionada com visual WhatsApp e opção de mídias disponíveis; download HTML e nove páginas conferidos em computador/celular com dados de teste. Conferência com conversa real depende da sessão externa de Walliston.
