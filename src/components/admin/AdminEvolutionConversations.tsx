@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { ArrowLeft, FileDown, ImageIcon, Loader2, MessageCircle, Mic, Play, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +17,8 @@ type Message = { id: string; fromMe: boolean; timestamp: number; sender: string;
 type Chat = { jid: string; name: string; phone: string | null; avatar_url?: string | null; unread: number; last: Message | null };
 type Instance = { key: string; name: string; connected: boolean };
 const phoneLabel = (chat: Chat) => chat.phone ? `+${chat.phone}` : chat.jid.endsWith("@g.us") ? "Grupo" : "Celular não informado pelo WhatsApp";
+const messageDay = (seconds: number) => seconds ? new Date(seconds * 1000).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "Data não informada";
+const messageTime = (seconds: number) => seconds ? new Date(seconds * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "";
 const dateTime = (seconds: number) => seconds ? new Date(seconds * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 
 async function request<T>(body: object): Promise<T> {
@@ -287,7 +289,7 @@ export default function AdminEvolutionConversations() {
   };
   const deleteControl = (message: Message, chat: Chat) => <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive" title="Excluir mensagem do app" aria-label={`Excluir mensagem ${message.id}`} disabled={!instanceKey || deleting} onClick={() => { setDeleteError(""); setDeleteTarget({ message, chat, instance: instanceKey }); }}><Trash2 className="h-3.5 w-3.5" /></Button>;
   return <section className="space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+    <header className={`${selected ? "hidden md:flex" : "flex"} flex-wrap items-center justify-between gap-3`}>
       <div><h2 className="text-lg font-heading font-semibold">Conversas WhatsApp</h2><p className="text-sm text-muted-foreground flex items-center gap-1"><ShieldCheck className="w-4 h-4" />Walliston{instance ? ` · ${instance}` : ""}</p></div>
       <div className="flex flex-wrap items-center gap-2 min-w-0">
         {instances.length > 0 && <Select value={instanceKey} onValueChange={changeInstance} disabled={syncing || deleting}><SelectTrigger aria-label="Instância das conversas" className="w-full sm:w-56"><SelectValue placeholder="Instância" /></SelectTrigger><SelectContent className="z-[9999]">{instances.map(item => <SelectItem key={item.key} value={item.key}>{item.name}{!item.connected ? " · histórico salvo" : ""}</SelectItem>)}</SelectContent></Select>}
@@ -297,7 +299,7 @@ export default function AdminEvolutionConversations() {
     {syncStatus && <p role="status" className="text-sm text-muted-foreground">{syncStatus}</p>}
     {syncError && <p role="alert" className="text-sm text-destructive">{syncError}</p>}
     {syncWarning && <p className="text-sm text-muted-foreground">{syncWarning}</p>}
-    <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="conversations"><MessageCircle className="h-4 w-4 mr-2" />Conversas</TabsTrigger><TabsTrigger value="audios"><Mic className="h-4 w-4 mr-2" />Áudios</TabsTrigger></TabsList></Tabs>
+    <Tabs className={selected ? "hidden md:block" : "block"} value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="conversations"><MessageCircle className="h-4 w-4 mr-2" />Conversas</TabsTrigger><TabsTrigger value="audios"><Mic className="h-4 w-4 mr-2" />Áudios</TabsTrigger></TabsList></Tabs>
     <div hidden={tab !== "audios"}><EvolutionAudios key={instanceKey} active={tab === "audios"} instance={instanceKey} request={request} onOpenConversation={openConversation} /></div>
     <div hidden={tab !== "conversations"} className="space-y-4">
     <div ref={searchPanel} className={`${selected ? "hidden md:block" : "block"} space-y-3 scroll-mt-20`}>
@@ -342,25 +344,33 @@ export default function AdminEvolutionConversations() {
         </div>
         <div className="flex items-center justify-between gap-2 p-3 border-t border-border"><Button variant="outline" size="sm" disabled={page <= 1 || loadingChats} onClick={() => setPage(p => p - 1)}>Anterior</Button><span className="text-xs text-muted-foreground">{page}/{pages}</span><Button variant="outline" size="sm" disabled={page >= pages || loadingChats} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>
       </aside>
-      <div ref={conversationPanel} className={`${selected ? "flex" : "hidden md:flex"} min-w-0 flex-col scroll-mt-20`}>
+      <div ref={conversationPanel} className={`${selected ? "flex" : "hidden md:flex"} min-w-0 flex-col scroll-mt-20 whatsapp-conversation`}>
         {selected ? <>
-          <header className="p-3 border-b border-border space-y-2">
-            <div className="flex justify-end"><EvolutionConversationExport key={`${instanceKey}-${selected.jid}`} chat={selected} instance={instanceKey} instanceName={instance} request={request} /></div>
-            <div className="flex items-center gap-2 min-w-0"><Button variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={returnToConversations} className="md:hidden h-11 w-11 shrink-0"><ArrowLeft className="h-5 w-5" /></Button><ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} /><div className="min-w-0"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground break-words">{phoneLabel(selected)}</p></div></div>
-            <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto nesta conversa" placeholder="Buscar assunto nesta conversa" value={messageSearch} onChange={e => setMessageSearch(e.target.value.slice(0, 100))} className="h-12 pl-9 pr-12 text-base" enterKeyHint="search" />{messageSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca nesta conversa" onClick={() => setMessageSearch("")} className="absolute right-1 top-1 h-10 w-10"><X className="w-4 h-4" /></Button>}</div>
+          <header className="whatsapp-conversation-header p-3 border-b border-border space-y-2 shrink-0">
+            <div className="flex items-center gap-1 min-w-0">
+              <Button variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={returnToConversations} className="md:hidden h-11 w-9 shrink-0"><ArrowLeft className="h-5 w-5" /></Button>
+              <ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} />
+              <div className="min-w-0 flex-1 px-1"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground truncate">{phoneLabel(selected)}</p></div>
+              <EvolutionConversationExport compactOnMobile key={`${instanceKey}-${selected.jid}`} chat={selected} instance={instanceKey} instanceName={instance} request={request} />
+            </div>
+            <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto nesta conversa" placeholder="Buscar nesta conversa" value={messageSearch} onChange={e => setMessageSearch(e.target.value.slice(0, 100))} className="h-10 pl-9 pr-12 text-base" enterKeyHint="search" />{messageSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca nesta conversa" onClick={() => setMessageSearch("")} className="absolute right-1 top-0 h-10 w-10"><X className="w-4 h-4" /></Button>}</div>
           </header>
-          <div className="flex-1 max-h-[70vh] overflow-y-auto p-3 md:p-5 space-y-4">
+          <div aria-label="Mensagens da conversa" className="whatsapp-message-list flex-1 min-h-0 max-h-[70vh] overflow-y-auto p-3 md:p-5 space-y-4">
             {hasMore && <div className="text-center"><Button variant="outline" size="sm" disabled={loadingMessages} onClick={loadMore}>{messageQuery ? "Carregar mais resultados" : "Carregar mais mensagens"}</Button></div>}
             {messageQuery && <p className="text-xs text-muted-foreground">{matchTotal} {matchTotal === 1 ? "mensagem encontrada" : "mensagens encontradas"} com “{messageQuery}”</p>}
             {loadingMessages && <p role="status" className="text-sm text-muted-foreground">Carregando mensagens…</p>}
             {messageError && <p role="alert" className="text-sm text-destructive">{messageError}</p>}
             {!loadingMessages && !messageError && messages.length === 0 && <p className="text-sm text-muted-foreground">{messageQuery ? `Nenhuma mensagem com “${messageQuery}” nesta conversa.` : "Nenhuma mensagem salva nesta conversa."}</p>}
-            {messages.map(message => <article key={`${jid}-${message.id}`} className={`max-w-[92%] sm:max-w-[85%] w-fit min-w-0 rounded-lg px-3 py-2 ${message.fromMe ? "ml-auto bg-primary/10" : "bg-muted"}`}>
-              <div className="flex items-start justify-between gap-2"><div className="flex items-center gap-2 min-w-0">{!message.fromMe && <ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} />}<div className="min-w-0"><p className="text-xs font-medium text-muted-foreground break-words">{message.fromMe ? instance : selected.jid.endsWith("@g.us") ? message.sender || selected.name : selected.name}</p>{!message.fromMe && <p className="text-[11px] text-muted-foreground break-words">{phoneLabel(selected)}</p>}</div></div>{deleteControl(message, selected)}</div>
-              {message.kind !== "text" && <MessageMedia key={`${instanceKey}-${jid}-${message.id}`} message={message} jid={selected.jid} instance={instanceKey} />}
-              {message.text && <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] mt-1">{highlightParts(message.text, messageQuery).map((part, index) => part.match ? <mark key={index} className="bg-primary/25 text-inherit rounded-sm px-0.5">{part.text}</mark> : <span key={index}>{part.text}</span>)}</p>}
-              <p className="text-[11px] text-muted-foreground mt-1 text-right">{dateTime(message.timestamp)}</p>
-            </article>)}
+            {messages.map((message, index) => <Fragment key={`${jid}-${message.id}`}>
+              {(index === 0 || messageDay(messages[index - 1].timestamp) !== messageDay(message.timestamp)) && <div className="md:hidden flex justify-center py-2"><span className="whatsapp-day-label rounded-lg px-3 py-1.5 text-xs">{messageDay(message.timestamp)}</span></div>}
+              <article aria-label={message.fromMe ? "Mensagem enviada" : "Mensagem recebida"} className={`whatsapp-message max-w-[92%] sm:max-w-[85%] w-fit min-w-0 rounded-lg px-3 py-2 ${message.fromMe ? "whatsapp-message-out ml-auto bg-primary/10" : "whatsapp-message-in bg-muted"}`}>
+                <div className="hidden md:flex items-center gap-2 min-w-0">{!message.fromMe && <ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} />}<div className="min-w-0"><p className="text-xs font-medium text-muted-foreground break-words">{message.fromMe ? instance : selected.jid.endsWith("@g.us") ? message.sender || selected.name : selected.name}</p>{!message.fromMe && <p className="text-[11px] text-muted-foreground break-words">{phoneLabel(selected)}</p>}</div></div>
+                {!message.fromMe && selected.jid.endsWith("@g.us") && <p className="md:hidden text-xs font-semibold text-primary mb-1 break-words">{message.sender || selected.name}</p>}
+                {message.kind !== "text" && <MessageMedia key={`${instanceKey}-${jid}-${message.id}`} message={message} jid={selected.jid} instance={instanceKey} />}
+                {message.text && <p className="whatsapp-message-text text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] mt-1">{highlightParts(message.text, messageQuery).map((part, index) => part.match ? <mark key={index} className="bg-primary/25 text-inherit rounded-sm px-0.5">{part.text}</mark> : <span key={index}>{part.text}</span>)}</p>}
+                <div className="flex items-center justify-end gap-1 mt-0.5"><time dateTime={message.timestamp ? new Date(message.timestamp * 1000).toISOString() : undefined} className="whatsapp-message-time text-[11px] text-muted-foreground"><span className="md:hidden">{messageTime(message.timestamp)}</span><span className="hidden md:inline">{dateTime(message.timestamp)}</span></time>{deleteControl(message, selected)}</div>
+              </article>
+            </Fragment>)}
           </div>
         </> : <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground p-8"><MessageCircle className="w-10 h-10" /><p>Selecione uma conversa</p></div>}
       </div>

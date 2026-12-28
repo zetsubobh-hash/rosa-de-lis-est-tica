@@ -62,3 +62,5 @@
 - [x] Adicionar exportação completa da conversa selecionada com visual WhatsApp e opção de mídias disponíveis; download HTML e nove páginas conferidos em computador/celular com dados de teste. Conferência com conversa real depende da sessão externa de Walliston.
 
 - [x] Facilitar busca de conversas no celular com contato/assunto separados, campos maiores e retorno à lista sem perder nome/página; seis testes passaram, busca e paginação conferidas em 320px, 390px e computador com dados simulados.
+
+- [x] Aproximar a conversa mobile da estrutura do WhatsApp com cabeçalho compacto, balões recebidos/enviados, horários e separadores de data sem alterar mensagens; oito testes passaram e visual, busca, exportação e retorno conferidos em 320px, 390px e computador com conversas simuladas.

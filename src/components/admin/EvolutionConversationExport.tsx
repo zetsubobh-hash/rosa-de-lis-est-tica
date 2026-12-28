@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { collectConversation, conversationHtml, deliverConversationFile, type ConversationRequest, type ExportChat, type ExportMedia } from "@/lib/whatsappConversationExport";
 
-export default function EvolutionConversationExport({ chat, instance, instanceName, request }: { chat: ExportChat; instance: string; instanceName: string; request: ConversationRequest }) {
+export default function EvolutionConversationExport({ chat, instance, instanceName, request, compactOnMobile = false }: { chat: ExportChat; instance: string; instanceName: string; request: ConversationRequest; compactOnMobile?: boolean }) {
   const [open, setOpen] = useState(false);
   const [includeMedia, setIncludeMedia] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,7 +53,7 @@ export default function EvolutionConversationExport({ chat, instance, instanceNa
     catch { setError("Não foi possível baixar. Tente novamente."); }
   };
   return <>
-    <Button variant="outline" size="sm" disabled={!instance} onClick={() => { setFile(null); setError(""); setStatus(""); setOpen(true); }}><FileDown className="mr-2 h-4 w-4" />Exportar conversa</Button>
+    <Button aria-label="Exportar conversa" className={compactOnMobile ? "shrink-0 h-10 px-2 md:px-3" : undefined} variant="outline" size="sm" disabled={!instance} onClick={() => { setFile(null); setError(""); setStatus(""); setOpen(true); }}><FileDown className={compactOnMobile ? "h-4 w-4 md:mr-2" : "mr-2 h-4 w-4"} /><span className={compactOnMobile ? "hidden md:inline" : undefined}>Exportar conversa</span></Button>
     <Dialog open={open} onOpenChange={close}><DialogContent className="max-h-[90vh] overflow-y-auto" onMouseDown={event => { if (event.target === event.currentTarget) close(false); }}>
       <DialogHeader><DialogTitle>Exportar conversa de {chat.name}</DialogTitle><DialogDescription>Baixe um arquivo HTML para abrir no navegador, com balões, remetentes, datas e horários como no WhatsApp. Inclui todas as mensagens salvas desta conversa, mesmo as que ainda não carregaram na tela, sem o filtro de busca.</DialogDescription></DialogHeader>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedia} disabled={busy} onChange={event => { setIncludeMedia(event.target.checked); setFile(null); }} />Incluir imagens, áudios e arquivos disponíveis</label>
