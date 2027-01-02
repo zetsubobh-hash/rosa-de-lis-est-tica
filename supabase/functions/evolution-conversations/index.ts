@@ -9,6 +9,7 @@ import { archivedChat, deleteArchivedMessage, listActiveChats, listDeletedMessag
 import { readStoredMedia, downloadStoredMedia } from "./storedMedia.ts";
 import { downloadAndDecryptWhatsAppMedia, extractSavedThumbnail, whatsappMediaDescriptor } from "./whatsappMedia.ts";
 import { canReadConversations, messageRecord, messageRecords, readMedia, recoverableMediaError, EvolutionRequestError, providerMediaFailure, conversationRecord, mergeConversation, collectionRecords, hasNextMessagePage, messageSearchPattern, profilePictureFromRecord } from "./helpers.ts";
+import { applyConversationLabel, loadConversationLabels, saveConversationLabel } from "./conversationLabels.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -89,6 +90,8 @@ Deno.serve(async (req) => {
       try { return JSON.parse(text); } catch { throw new EvolutionRequestError(502, "invalid_response"); }
     };
     const archiveInstance = source.key;
+    // Master-only display aliases. Reading them never rewrites archived content.
+    const labelFor = async (jid: string) => (await loadConversationLabels(db, archiveInstance, [jid])).get(jid) || null;
     const saveChats = async (raw: any[], isMessage = false) => {
       const merged = new Map<string, NonNullable<ReturnType<typeof conversationRecord>>>();
       for (const item of raw) {
@@ -141,7 +144,10 @@ Deno.serve(async (req) => {
       return json({ saved, hasMore, nextPage: input.page + 1, warning });
     }
     if (input.action === "chats") {
-      return json({ ...await listActiveChats(db, archiveInstance, input.search, input.page),
+      const listed = await listActiveChats(db, archiveInstance, input.search, input.page);
+      const labels = await loadConversationLabels(db, archiveInstance, listed.chats.map((chat: any) => chat.jid));
+      return json({ ...listed,
+        chats: listed.chats.map((chat: any) => applyConversationLabel(chat, labels.get(chat.jid))),
         instance: source.name, instanceKey: source.key,
         instances: [...sources.values()].map(s => ({ key: s.key, name: s.name, connected: Boolean(s.apiKey) })) });
     }
@@ -160,7 +166,7 @@ Deno.serve(async (req) => {
       if (profileError) throw new Error("Não foi possível consultar o perfil");
       if (!existing) return json({ error: "Este contato não tem conversa salva nesta instância" }, 404);
       let chat = archivedChat(existing);
-      if (!source.apiKey) return json({ chat });
+      if (!source.apiKey) return json({ chat: applyConversationLabel(chat, await labelFor(input.jid)) });
       try {
         const contacts = collectionRecords(await call("chat/findContacts", { where: { remoteJid: input.jid } }), "contacts");
         const contact = contacts.map(c => conversationRecord(c)).find(c => c?.jid === input.jid);
@@ -177,10 +183,18 @@ Deno.serve(async (req) => {
         name: chat.name, phone: chat.phone, avatar_url: chat.avatar_url, phone_verified: Boolean(chat.phone),
       }).eq("instance", archiveInstance).eq("jid", input.jid);
       if (saveError) throw new Error("Não foi possível salvar a identificação do contato");
-      return json({ chat });
+      return json({ chat: applyConversationLabel(chat, await labelFor(input.jid)) });
     }
     if (input.action === "global_search") {
-      return json(await searchArchivedMessages(db, archiveInstance, input.search, input.page));
+      const found = await searchArchivedMessages(db, archiveInstance, input.search, input.page);
+      const labels = await loadConversationLabels(db, archiveInstance, found.results.map((item: any) => item.chat.jid));
+      return json({ ...found, results: found.results.map((item: any) => ({ ...item, chat: applyConversationLabel(item.chat, labels.get(item.chat.jid)) })) });
+    }
+    if (input.action === "set_conversation_label") {
+      const saved = await saveConversationLabel(db, archiveInstance, input.jid, input);
+      // Only whether an identification was kept or cleared; never the names themselves.
+      console.info("Evolution conversation label saved", { removed: saved.removed });
+      return json(saved);
     }
     if (input.action === "images") {
       return json(await listArchivedImages(db, archiveInstance, input.page));
@@ -209,8 +223,11 @@ Deno.serve(async (req) => {
       const { data, count, error } = await query.order("message_timestamp", { ascending: false }).order("message_id")
         .range((input.page - 1) * 50, input.page * 50 - 1);
       if (error) throw new Error("Não foi possível abrir as mensagens salvas");
-      return json({ messages: (data || []).map(r => r.content).sort((a: any, b: any) => a.timestamp - b.timestamp),
-        hasMore: input.page * 50 < (count || 0), total: count || 0, searching: Boolean(pattern) });
+      const label = await labelFor(input.jid);
+      // The stored content keeps its own sender; only the delivered copy is relabeled.
+      const messages = (data || []).map(r => r.content).sort((a: any, b: any) => a.timestamp - b.timestamp)
+        .map((message: any) => ({ ...message, sender: message.fromMe ? (label?.outgoing_name || message.sender) : (label?.incoming_name || message.sender) }));
+      return json({ messages, hasMore: input.page * 50 < (count || 0), total: count || 0, searching: Boolean(pattern), label });
     }
     const { data: ownedMessage, error: ownedError } = await db.from("evolution_message_archive").select("message_id,content")
       .eq("instance", archiveInstance).eq("jid", input.jid).eq("message_id", input.id).is("deleted_at", null).maybeSingle();

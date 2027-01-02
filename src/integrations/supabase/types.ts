@@ -529,6 +529,40 @@ export type Database = {
         }
         Relationships: []
       }
+      evolution_conversation_labels: {
+        Row: {
+          created_at: string
+          display_name: string
+          display_phone: string
+          incoming_name: string
+          instance: string
+          jid: string
+          outgoing_name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_name?: string
+          display_phone?: string
+          incoming_name?: string
+          instance: string
+          jid: string
+          outgoing_name?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string
+          display_phone?: string
+          incoming_name?: string
+          instance?: string
+          jid?: string
+          outgoing_name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       evolution_instances: {
         Row: {
           api_key: string

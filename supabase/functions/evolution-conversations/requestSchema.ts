@@ -20,4 +20,7 @@ export const conversationRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete_message"), instance: z.string().min(1).max(500), jid, id: z.string().min(1).max(200), confirm: z.literal(true) }),
   z.object({ action: z.literal("deleted_messages"), instance: z.string().min(1).max(500), page }),
   z.object({ action: z.literal("restore_message"), instance: z.string().min(1).max(500), jid, id: z.string().min(1).max(200), confirm: z.literal(true) }),
+  z.object({ action: z.literal("set_conversation_label"), instance: z.string().min(1).max(500), jid,
+    display_name: z.string().max(80).default(""), display_phone: z.string().max(40).default(""),
+    incoming_name: z.string().max(80).default(""), outgoing_name: z.string().max(80).default("") }),
 ]);

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { ArrowLeft, FileDown, ImageIcon, Loader2, MessageCircle, Mic, Play, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
+import { ArrowLeft, FileDown, ImageIcon, Loader2, MessageCircle, Mic, Pencil, Play, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { highlightParts } from "@/lib/conversationSearch";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,25 @@ import EvolutionConversationExport from "./EvolutionConversationExport";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Message = { id: string; fromMe: boolean; timestamp: number; sender: string; kind: "text" | "image" | "audio" | "video" | "sticker" | "document"; text: string; seconds: number };
-type Chat = { jid: string; name: string; phone: string | null; avatar_url?: string | null; unread: number; last: Message | null };
+type ConversationLabel = { display_name: string; display_phone: string; incoming_name: string; outgoing_name: string };
+type Chat = { jid: string; name: string; phone: string | null; phone_label?: string | null; label?: ConversationLabel | null; avatar_url?: string | null; unread: number; last: Message | null };
 type Instance = { key: string; name: string; connected: boolean };
-const phoneLabel = (chat: Chat) => chat.phone ? `+${chat.phone}` : chat.jid.endsWith("@g.us") ? "Grupo" : "Celular não informado pelo WhatsApp";
+const phoneLabel = (chat: Chat) => chat.phone_label || (chat.phone ? `+${chat.phone}` : chat.jid.endsWith("@g.us") ? "Grupo" : "Celular não informado pelo WhatsApp");
+
+// Mirrors the server-side labeling: the stored conversation keeps its own identity and
+// only the copy shown here is renamed, so the identification can be changed or cleared.
+function applyConversationLabel(chat: Chat, label: ConversationLabel | null | undefined): Chat {
+  const clean: ConversationLabel = {
+    display_name: label?.display_name.trim().slice(0, 80) || "",
+    display_phone: label?.display_phone.trim().slice(0, 40) || "",
+    incoming_name: label?.incoming_name.trim().slice(0, 80) || "",
+    outgoing_name: label?.outgoing_name.trim().slice(0, 80) || "",
+  };
+  return { ...chat, label: clean, name: clean.display_name || chat.name, phone_label: clean.display_phone || null };
+}
 const messageDay = (seconds: number) => seconds ? new Date(seconds * 1000).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "Data não informada";
 const messageTime = (seconds: number) => seconds ? new Date(seconds * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "";
 const dateTime = (seconds: number) => seconds ? new Date(seconds * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
@@ -128,6 +142,11 @@ export default function AdminEvolutionConversations() {
   };
   const [chats, setChats] = useState<Chat[]>([]);
   const [selected, setSelected] = useState<Chat | null>(null);
+  const [conversationLabel, setConversationLabel] = useState<ConversationLabel | null>(null);
+  const [labelOpen, setLabelOpen] = useState(false);
+  const [labelDraft, setLabelDraft] = useState<ConversationLabel>({ display_name: "", display_phone: "", incoming_name: "", outgoing_name: "" });
+  const [labelSaving, setLabelSaving] = useState(false);
+  const [labelError, setLabelError] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -242,11 +261,11 @@ export default function AdminEvolutionConversations() {
   const jid = selected?.jid;
   useEffect(() => {
     const version = ++messageRequest.current;
-    setMessages([]); setMessagePage(1); setHasMore(false); setMessageError(""); setMatchTotal(0);
+    setMessages([]); setMessagePage(1); setHasMore(false); setMessageError(""); setMatchTotal(0); setConversationLabel(null);
     if (!jid) { setLoadingMessages(false); return; }
     setLoadingMessages(true);
-    request<{ messages: Message[]; hasMore: boolean; total: number }>({ action: "messages", jid, page: 1, search: messageQuery, ...(instanceKey ? { instance: instanceKey } : {}) })
-      .then(data => { if (version === messageRequest.current) { setMessages(data.messages); setHasMore(data.hasMore); setMatchTotal(data.total); } })
+    request<{ messages: Message[]; hasMore: boolean; total: number; label?: ConversationLabel | null }>({ action: "messages", jid, page: 1, search: messageQuery, ...(instanceKey ? { instance: instanceKey } : {}) })
+      .then(data => { if (version === messageRequest.current) { setMessages(data.messages); setHasMore(data.hasMore); setMatchTotal(data.total); setConversationLabel(data.label || null); } })
       .catch(e => { if (version === messageRequest.current) setMessageError(e.message); })
       .finally(() => { if (version === messageRequest.current) setLoadingMessages(false); });
     return () => { messageRequest.current++; };
@@ -286,6 +305,32 @@ export default function AdminEvolutionConversations() {
       setDeleteTarget(null); setRefresh(r => r + 1); setMessageRefresh(r => r + 1);
     } catch (e) { setDeleteError(e instanceof Error ? e.message : "Não foi possível excluir a mensagem"); }
     finally { setDeleting(false); }
+  };
+  const openLabelDialog = () => {
+    if (!selected) return;
+    setLabelDraft({
+      display_name: selected.label?.display_name ?? selected.name,
+      display_phone: selected.label?.display_phone ?? selected.phone_label ?? "",
+      incoming_name: selected.label?.incoming_name ?? "",
+      outgoing_name: selected.label?.outgoing_name ?? "",
+    });
+    setLabelError("");
+    setLabelOpen(true);
+  };
+  const saveLabel = async () => {
+    if (!selected || !instanceKey || labelSaving) return;
+    setLabelSaving(true); setLabelError("");
+    try {
+      const saved = await request<{ label: ConversationLabel; removed: boolean }>({ action: "set_conversation_label", instance: instanceKey, jid: selected.jid, ...labelDraft });
+      const patch = (chat: Chat) => chat.jid === selected.jid ? applyConversationLabel(chat, saved.label) : chat;
+      setChats(current => current.map(patch));
+      setSelected(current => current ? patch(current) : current);
+      setGlobalResults(current => current.map(item => ({ ...item, chat: patch(item.chat) })));
+      setConversationLabel(saved.label);
+      setMessageRefresh(r => r + 1);
+      setLabelOpen(false);
+    } catch (e) { setLabelError(e instanceof Error ? e.message : "Não foi possível salvar a identificação"); }
+    finally { setLabelSaving(false); }
   };
   const deleteControl = (message: Message, chat: Chat) => <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive" title="Excluir mensagem do app" aria-label={`Excluir mensagem ${message.id}`} disabled={!instanceKey || deleting} onClick={() => { setDeleteError(""); setDeleteTarget({ message, chat, instance: instanceKey }); }}><Trash2 className="h-3.5 w-3.5" /></Button>;
   return <section className="space-y-4">
@@ -351,6 +396,7 @@ export default function AdminEvolutionConversations() {
               <Button variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={returnToConversations} className="md:hidden h-11 w-9 shrink-0"><ArrowLeft className="h-5 w-5" /></Button>
               <ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} />
               <div className="min-w-0 flex-1 px-1"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground truncate">{phoneLabel(selected)}</p></div>
+              <Button variant="ghost" size="icon" aria-label="Identificar conversa" title="Identificar conversa" onClick={openLabelDialog} className="h-9 w-9 shrink-0 text-muted-foreground hover:text-primary"><Pencil className="h-4 w-4" /></Button>
               <EvolutionConversationExport compactOnMobile key={`${instanceKey}-${selected.jid}`} chat={selected} instance={instanceKey} instanceName={instance} request={request} />
             </div>
             <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto nesta conversa" placeholder="Buscar nesta conversa" value={messageSearch} onChange={e => setMessageSearch(e.target.value.slice(0, 100))} className="h-10 pl-9 pr-12 text-base" enterKeyHint="search" />{messageSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca nesta conversa" onClick={() => setMessageSearch("")} className="absolute right-1 top-0 h-10 w-10"><X className="w-4 h-4" /></Button>}</div>
@@ -364,7 +410,11 @@ export default function AdminEvolutionConversations() {
             {messages.map((message, index) => <Fragment key={`${jid}-${message.id}`}>
               {(index === 0 || messageDay(messages[index - 1].timestamp) !== messageDay(message.timestamp)) && <div className="flex justify-center py-2"><span className="whatsapp-day-label rounded-lg px-3 py-1.5 text-xs">{messageDay(message.timestamp)}</span></div>}
               <article aria-label={message.fromMe ? "Mensagem enviada" : "Mensagem recebida"} className={`whatsapp-message max-w-[92%] sm:max-w-[85%] w-fit min-w-0 rounded-lg px-3 py-2 ${message.fromMe ? "whatsapp-message-out ml-auto bg-primary/10" : "whatsapp-message-in bg-muted"}`}>
-                {!message.fromMe && selected.jid.endsWith("@g.us") && <p className="text-xs font-semibold text-primary mb-1 break-words">{message.sender || selected.name}</p>}
+                {(() => {
+                  const bubbleName = message.fromMe ? conversationLabel?.outgoing_name : conversationLabel?.incoming_name;
+                  if (!bubbleName && !(message.sender && selected.jid.endsWith("@g.us"))) return null;
+                  return <p className="text-xs font-semibold text-primary mb-1 break-words">{bubbleName || message.sender || selected.name}</p>;
+                })()}
                 {message.kind !== "text" && <MessageMedia key={`${instanceKey}-${jid}-${message.id}`} message={message} jid={selected.jid} instance={instanceKey} />}
                 {message.text && <p className="whatsapp-message-text text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] mt-1">{highlightParts(message.text, messageQuery).map((part, index) => part.match ? <mark key={index} className="bg-primary/25 text-inherit rounded-sm px-0.5">{part.text}</mark> : <span key={index}>{part.text}</span>)}</p>}
                 <div className="flex items-center justify-end gap-1 mt-0.5"><time title={dateTime(message.timestamp)} dateTime={message.timestamp ? new Date(message.timestamp * 1000).toISOString() : undefined} className="whatsapp-message-time text-[11px] text-muted-foreground">{messageTime(message.timestamp)}</time>{deleteControl(message, selected)}</div>
@@ -381,6 +431,25 @@ export default function AdminEvolutionConversations() {
         <AlertDialogFooter><AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={event => { event.preventDefault(); void deleteMessage(); }}>{deleting ? "Excluindo…" : "Excluir mensagem"}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    <Dialog open={labelOpen} onOpenChange={open => { if (!labelSaving) setLabelOpen(open); }}>
+      <DialogContent onMouseDown={event => { if (event.target === event.currentTarget && !labelSaving) setLabelOpen(false); }}>
+        <DialogHeader>
+          <DialogTitle>Identificar esta conversa</DialogTitle>
+          <DialogDescription>Estes nomes aparecem somente na tela e na exportação. Nenhuma mensagem do WhatsApp é alterada.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1"><label htmlFor="label-display-name" className="text-sm font-semibold">Nome no topo</label><Input id="label-display-name" aria-label="Nome no topo" value={labelDraft.display_name} onChange={event => setLabelDraft(current => ({ ...current, display_name: event.target.value.slice(0, 80) }))} /></div>
+          <div className="space-y-1"><label htmlFor="label-display-phone" className="text-sm font-semibold">Telefone no topo</label><Input id="label-display-phone" aria-label="Telefone no topo" value={labelDraft.display_phone} onChange={event => setLabelDraft(current => ({ ...current, display_phone: event.target.value.slice(0, 40) }))} /></div>
+          <div className="space-y-1"><label htmlFor="label-incoming-name" className="text-sm font-semibold">Nome no balão branco (recebidas)</label><Input id="label-incoming-name" aria-label="Nome no balão branco" value={labelDraft.incoming_name} onChange={event => setLabelDraft(current => ({ ...current, incoming_name: event.target.value.slice(0, 80) }))} /></div>
+          <div className="space-y-1"><label htmlFor="label-outgoing-name" className="text-sm font-semibold">Nome no balão verde (enviadas)</label><Input id="label-outgoing-name" aria-label="Nome no balão verde" value={labelDraft.outgoing_name} onChange={event => setLabelDraft(current => ({ ...current, outgoing_name: event.target.value.slice(0, 80) }))} /></div>
+        </div>
+        {labelError && <p role="alert" className="text-sm text-destructive">{labelError}</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setLabelOpen(false)} disabled={labelSaving}>Cancelar</Button>
+          <Button onClick={() => void saveLabel()} disabled={labelSaving}>{labelSaving ? "Salvando…" : "Salvar identificação"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     </div>
   </section>;
 }
