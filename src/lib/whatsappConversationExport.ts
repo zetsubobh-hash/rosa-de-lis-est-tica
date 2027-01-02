@@ -3,7 +3,9 @@ export type ExportMessage = {
   kind: "text" | "image" | "audio" | "video" | "sticker" | "document";
   text: string; seconds: number;
 };
-export type ExportChat = { jid: string; name: string; phone: string | null };
+export type ExportChat = { jid: string; name: string; phone: string | null; phone_label?: string | null };
+// Names the master chose for each side of the conversation; empty keeps the default.
+export type ExportNames = { incoming?: string | null; outgoing?: string | null };
 export type ConversationRequest = <T>(body: object) => Promise<T>;
 export type ExportMedia = { available: boolean; mime?: string; base64?: string; isThumbnail?: boolean };
 const escape = (text: string) => String(text ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -27,14 +29,15 @@ export async function collectConversation(request: ConversationRequest, instance
   return [...messages.values()].sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
 }
 
-export function conversationHtml(chat: ExportChat, instanceName: string, messages: ExportMessage[], media: Map<string, ExportMedia>, includeMedia: boolean) {
+export function conversationHtml(chat: ExportChat, instanceName: string, messages: ExportMessage[], media: Map<string, ExportMedia>, includeMedia: boolean, names: ExportNames = {}) {
+  const incomingName = names.incoming?.trim(); const outgoingName = names.outgoing?.trim();
   let previousDay = "";
   const content = messages.map(message => {
     const date = message.timestamp ? new Date(message.timestamp * 1000) : null;
     const day = date ? date.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "Data não informada";
     const separator = day !== previousDay ? `<div class="day"><span>${escape(day)}</span></div>` : "";
     previousDay = day;
-    const sender = message.fromMe ? instanceName : chat.jid.endsWith("@g.us") ? message.sender || chat.name : chat.name;
+    const sender = message.fromMe ? outgoingName || instanceName : incomingName || (chat.jid.endsWith("@g.us") ? message.sender || chat.name : chat.name);
     const file = media.get(message.id);
     // Never emit external URLs, active content, or untrusted MIME/data values.
     const valid = file?.available && /^(image\/(png|jpeg|webp|gif)|audio\/(mpeg|mp4|ogg|wav|webm|x-wav)|video\/(mp4|webm)|application\/pdf)$/.test(file.mime || "") && /^[A-Za-z0-9+/=\r\n]+$/.test(file.base64 || "");
@@ -52,7 +55,7 @@ export function conversationHtml(chat: ExportChat, instanceName: string, message
     return `${separator}<article class="bubble ${message.fromMe ? "sent" : "received"}"><div class="sender">${escape(sender)}</div>${attachment}${message.text ? `<div class="text">${escape(message.text)}</div>` : ""}<div class="time">${escape(time)}</div></article>`;
   }).join("\n");
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'"><title>Conversa — ${escape(chat.name)}</title><style>
-*{box-sizing:border-box}body{margin:0;background:#efeae2;color:#111b21;font:15px Arial,sans-serif}.header{background:#075e54;color:white;padding:20px;position:relative}.header h1{font-size:20px;margin:0 0 6px}.header p{margin:4px 0;font-size:13px}.conversation{max-width:900px;margin:auto;padding:16px;display:flex;flex-direction:column;gap:8px}.day{text-align:center;margin:12px 0}.day span{background:#fff;padding:6px 12px;border-radius:8px;font-size:12px}.bubble{max-width:85%;min-width:100px;padding:10px 12px;border-radius:8px;box-shadow:0 1px 1px #0002;break-inside:avoid}.sent{align-self:flex-end;background:#d9fdd3;border-top-right-radius:0}.received{align-self:flex-start;background:white;border-top-left-radius:0}.sender{font-size:12px;font-weight:bold;color:#075e54;margin-bottom:5px}.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.time{text-align:right;color:#667781;font-size:11px;margin-top:5px}.attachment,small{display:block;font-size:13px;color:#667781;margin:6px 0}img,video{display:block;max-width:100%;max-height:420px;border-radius:6px}audio{width:300px;max-width:100%}a{color:#075e54}footer{text-align:center;font-size:12px;color:#667781;padding:20px}@media(max-width:600px){.conversation{padding:10px}.bubble{max-width:94%}}@media print{.header{position:static}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><header class="header"><h1>${escape(chat.name)}</h1><p>${escape(chat.phone ? `+${chat.phone}` : chat.jid.endsWith("@g.us") ? "Grupo" : "Celular não informado")}</p><p>${escape(instanceName)} · ${messages.length} mensagens · horários de Brasília</p></header><main class="conversation">${content || '<p>Nenhuma mensagem salva nesta conversa.</p>'}</main><footer>Cópia privada do histórico salvo no app. As mensagens originais foram preservadas.</footer></body></html>`;
+*{box-sizing:border-box}body{margin:0;background:#efeae2;color:#111b21;font:15px Arial,sans-serif}.header{background:#075e54;color:white;padding:20px;position:relative}.header h1{font-size:20px;margin:0 0 6px}.header p{margin:4px 0;font-size:13px}.conversation{max-width:900px;margin:auto;padding:16px;display:flex;flex-direction:column;gap:8px}.day{text-align:center;margin:12px 0}.day span{background:#fff;padding:6px 12px;border-radius:8px;font-size:12px}.bubble{max-width:85%;min-width:100px;padding:10px 12px;border-radius:8px;box-shadow:0 1px 1px #0002;break-inside:avoid}.sent{align-self:flex-end;background:#d9fdd3;border-top-right-radius:0}.received{align-self:flex-start;background:white;border-top-left-radius:0}.sender{font-size:12px;font-weight:bold;color:#075e54;margin-bottom:5px}.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.time{text-align:right;color:#667781;font-size:11px;margin-top:5px}.attachment,small{display:block;font-size:13px;color:#667781;margin:6px 0}img,video{display:block;max-width:100%;max-height:420px;border-radius:6px}audio{width:300px;max-width:100%}a{color:#075e54}footer{text-align:center;font-size:12px;color:#667781;padding:20px}@media(max-width:600px){.conversation{padding:10px}.bubble{max-width:94%}}@media print{.header{position:static}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><header class="header"><h1>${escape(chat.name)}</h1><p>${escape(chat.phone_label ? chat.phone_label : chat.phone ? `+${chat.phone}` : chat.jid.endsWith("@g.us") ? "Grupo" : "Celular não informado")}</p><p>${escape(instanceName)} · ${messages.length} mensagens · horários de Brasília</p></header><main class="conversation">${content || '<p>Nenhuma mensagem salva nesta conversa.</p>'}</main><footer>Cópia privada do histórico salvo no app. As mensagens originais foram preservadas.</footer></body></html>`;
 }
 
 export async function deliverConversationFile(blob: Blob, filename: string) {

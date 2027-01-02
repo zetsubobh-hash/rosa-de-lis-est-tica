@@ -29,4 +29,12 @@ describe("Exportação da conversa selecionada", () => {
     expect(html).toContain("Ana &lt;img&gt;");
     expect(html).toContain("default-src 'none'");
   });
+  it("usa no arquivo os nomes e o telefone identificados na conversa, como na tela", () => {
+    const messages = [message("recebida", 1), { ...message("enviada", 2), fromMe: true, sender: "Você" }];
+    const html = conversationHtml({ jid: "50973527543890@lid", name: "Rosa de Lis", phone: null, phone_label: "55 31 9588-2521" }, "Rosa de Lis", messages, new Map(), false, { incoming: "Lucas", outgoing: "Rosa de Lis" });
+    expect(html).toContain('<article class="bubble received"><div class="sender">Lucas</div>');
+    expect(html).toContain('<article class="bubble sent"><div class="sender">Rosa de Lis</div>');
+    expect(html).toContain("<p>55 31 9588-2521</p>");
+    expect(html).not.toContain("Celular não informado");
+  });
 });

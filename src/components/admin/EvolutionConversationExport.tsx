@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { collectConversation, conversationHtml, deliverConversationFile, type ConversationRequest, type ExportChat, type ExportMedia } from "@/lib/whatsappConversationExport";
+import { collectConversation, conversationHtml, deliverConversationFile, type ConversationRequest, type ExportChat, type ExportMedia, type ExportNames } from "@/lib/whatsappConversationExport";
 
-export default function EvolutionConversationExport({ chat, instance, instanceName, request, compactOnMobile = false }: { chat: ExportChat; instance: string; instanceName: string; request: ConversationRequest; compactOnMobile?: boolean }) {
+export default function EvolutionConversationExport({ chat, instance, instanceName, request, names, compactOnMobile = false }: { chat: ExportChat; instance: string; instanceName: string; request: ConversationRequest; names?: ExportNames; compactOnMobile?: boolean }) {
   const [open, setOpen] = useState(false);
   const [includeMedia, setIncludeMedia] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,7 @@ export default function EvolutionConversationExport({ chat, instance, instanceNa
         }));
       }
       if (run.signal.aborted) return;
-      setFile(new Blob([conversationHtml(chat, instanceName, messages, media, includeMedia)], { type: "text/html;charset=utf-8" }));
+      setFile(new Blob([conversationHtml(chat, instanceName, messages, media, includeMedia, names)], { type: "text/html;charset=utf-8" }));
       setStatus(`${messages.length} mensagens prontas para baixar.`);
     } catch (e) { if ((e as DOMException).name !== "AbortError") setError(e instanceof Error ? e.message : "Não foi possível exportar a conversa."); }
     finally { if (controller.current === run) setBusy(false); }

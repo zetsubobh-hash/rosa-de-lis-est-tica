@@ -397,7 +397,7 @@ export default function AdminEvolutionConversations() {
               <ContactAvatar chat={selected} instance={instanceKey} onProfile={updateProfile} />
               <div className="min-w-0 flex-1 px-1"><h3 className="font-semibold truncate">{selected.name}</h3><p className="text-xs text-muted-foreground truncate">{phoneLabel(selected)}</p></div>
               <Button variant="ghost" size="icon" aria-label="Identificar conversa" title="Identificar conversa" onClick={openLabelDialog} className="h-9 w-9 shrink-0 text-muted-foreground hover:text-primary"><Pencil className="h-4 w-4" /></Button>
-              <EvolutionConversationExport compactOnMobile key={`${instanceKey}-${selected.jid}`} chat={selected} instance={instanceKey} instanceName={instance} request={request} />
+              <EvolutionConversationExport compactOnMobile key={`${instanceKey}-${selected.jid}`} chat={selected} instance={instanceKey} instanceName={instance} request={request} names={{ incoming: conversationLabel?.incoming_name, outgoing: conversationLabel?.outgoing_name }} />
             </div>
             <div className="relative"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Buscar assunto nesta conversa" placeholder="Buscar nesta conversa" value={messageSearch} onChange={e => setMessageSearch(e.target.value.slice(0, 100))} className="h-10 pl-9 pr-12 text-base" enterKeyHint="search" />{messageSearch && <Button variant="ghost" size="icon" aria-label="Limpar busca nesta conversa" onClick={() => setMessageSearch("")} className="absolute right-1 top-0 h-10 w-10"><X className="w-4 h-4" /></Button>}</div>
           </header>
