@@ -91,9 +91,9 @@ describe("Arquivos indisponíveis nas conversas", () => {
   it("mostra o telefone e os nomes identificados na conversa e salva a identificação", async () => {
     const instanceKey = "https://evolution.example.com|Rosa de Lis";
     const jid = "50973527543890@lid";
-    const label = { display_name: "Lucas", display_phone: "55 31 9588-2521", incoming_name: "Lucas", outgoing_name: "Rosa de Lis" };
+    const label = { display_name: "Rosa de Lis", display_phone: "55 31 9588-2521", incoming_name: "Lucas", outgoing_name: "Rosa de Lis" };
     invoke.mockImplementation(async (_name, { body }) => {
-      if (body.action === "chats") return { data: { chats: [{ jid, name: "Lucas", phone: null, phone_label: "55 31 9588-2521", label, unread: 0, last: null }], pages: 1, total: 1, instance: "Rosa de Lis", instanceKey } };
+      if (body.action === "chats") return { data: { chats: [{ jid, name: "Rosa de Lis", phone: null, phone_label: "55 31 9588-2521", label, unread: 0, last: null }], pages: 1, total: 1, instance: "Rosa de Lis", instanceKey } };
       if (body.action === "messages") return { data: { messages: [
         { id: "in", fromMe: false, timestamp: 100, sender: "Lucas", kind: "text", text: "Oi", seconds: 0 },
         { id: "out", fromMe: true, timestamp: 101, sender: "Rosa de Lis", kind: "text", text: "Olá", seconds: 0 },
@@ -102,15 +102,17 @@ describe("Arquivos indisponíveis nas conversas", () => {
       throw new Error("Unexpected action");
     });
     render(<AdminEvolutionConversations />);
-    fireEvent.click(await screen.findByRole("button", { name: /Lucas/ }));
-    const header = screen.getByRole("heading", { name: "Lucas" }).closest("header") as HTMLElement;
+    fireEvent.click(await screen.findByRole("button", { name: /Rosa de Lis/ }));
+    const header = screen.getByRole("heading", { name: "Rosa de Lis" }).closest("header") as HTMLElement;
     expect(within(header).getByText("55 31 9588-2521")).toBeVisible();
-    expect(within(screen.getByRole("article", { name: "Mensagem recebida" })).getByText("Lucas")).toBeVisible();
-    expect(within(screen.getByRole("article", { name: "Mensagem enviada" })).getByText("Rosa de Lis")).toBeVisible();
+    const received = await screen.findByRole("article", { name: "Mensagem recebida" });
+    expect(within(received).getByText("Lucas")).toBeVisible();
+    const sent = await screen.findByRole("article", { name: "Mensagem enviada" });
+    expect(within(sent).getByText("Rosa de Lis")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Identificar conversa" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Nome no balão verde" }), { target: { value: "Rosa de Lis Estética" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar identificação" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("evolution-conversations", { body: { action: "set_conversation_label", instance: instanceKey, jid, display_name: "Lucas", display_phone: "55 31 9588-2521", incoming_name: "Lucas", outgoing_name: "Rosa de Lis Estética" } }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("evolution-conversations", { body: { action: "set_conversation_label", instance: instanceKey, jid, display_name: "Rosa de Lis", display_phone: "55 31 9588-2521", incoming_name: "Lucas", outgoing_name: "Rosa de Lis Estética" } }));
   });
   it("mantém a conversa visível e não cria reprodutor inválido ao abrir áudio e imagem expirados", async () => {
     invoke.mockImplementation(async (_name, { body }) => {
